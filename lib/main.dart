@@ -1,0 +1,380 @@
+// ignore_for_file: deprecated_member_use
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:tray_manager/legacy.dart' as tray;
+import 'package:window_manager/window_manager.dart';
+
+import 'core/backup.dart';
+import 'core/dates.dart';
+import 'core/filterq.dart';
+import 'core/jobs.dart';
+import 'core/log.dart';
+import 'core/paths.dart';
+import 'core/platform.dart';
+import 'core/samples.dart';
+import 'core/settings.dart';
+import 'core/store.dart';
+import 'core/win_screen.dart';
+import 'ui/app.dart';
+import 'ui/look.dart';
+import 'ui/quick_add.dart';
+import 'ui/reminders.dart';
+
+const appVersion = String.fromEnvironment('DOCKET_VERSION', defaultValue: 'dev');
+const _instancePort = 47652;
+final GlobalKey _shotKey = GlobalKey();
+bool quitting = false;
+
+Future<void> main(List<String> args) async {
+  final selftest = args.contains('--selftest') || Platform.environment['DOCKET_SELFTEST'] == '1';
+  final startHidden = args.contains('--tray');
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // One window only: a second start brings the first one forward.
+  ServerSocket? instance;
+  if (!selftest && isDesktop) {
+    try {
+      instance = await ServerSocket.bind(InternetAddress.loopbackIPv4, _instancePort);
+    } catch (_) {
+      try {
+        final s = await Socket.connect(InternetAddress.loopbackIPv4, _instancePort, timeout: const Duration(seconds: 2));
+        s.add(utf8.encode('show'));
+        await s.flush();
+        await s.close();
+      } catch (_) {}
+      exit(0);
+    }
+  }
+
+  AppPaths.I = AppPaths.resolve();
+  AppLog.I.init(AppPaths.I.logs);
+  AppLog.I.info('Docket $appVersion starting. Data: ${AppPaths.I.data} · Attachments: ${AppPaths.I.attachments}');
+  _finishDataMove();
+  FlutterError.onError = (d) {
+    AppLog.I.error('Interface error', d.exception, d.stack);
+    AppLog.I.writeCrash('drawing the interface', d.exception, d.stack);
+  };
+  ui.PlatformDispatcher.instance.onError = (e, st) {
+    AppLog.I.error('Unexpected error', e, st);
+    AppLog.I.writeCrash('running', e, st);
+    return true;
+  };
+
+  Settings.I.load();
+  Look.I.load();
+
+  // Safe mode after two unclean exits in a row: reminders and the tray stay off.
+  final marker = File(p.join(AppPaths.I.data, 'running.marker'));
+  var unclean = 0;
+  if (marker.existsSync()) unclean = (int.tryParse(marker.readAsStringSync().trim()) ?? 0) + 1;
+  marker.writeAsStringSync('$unclean');
+  final safeMode = unclean >= 2 && !selftest;
+  if (unclean >= 1) AppLog.I.warn('Docket didn\'t close properly last time.');
+  if (safeMode) {
+    AppLog.I.warn('Docket didn\'t close properly twice in a row, so the tray icon and pop-up reminders are off for this run. '
+        'They come back next time Docket starts after closing normally.');
+  }
+
+  Store.I = Store.open(AppPaths.I.db);
+  Store.I.weekStart = Settings.I.weekStart;
+  Store.I.dailyBackup(AppPaths.I.backups);
+  if (!AppPaths.I.ensureAttachments()) {
+    AppLog.I.warn('The attachments folder ${AppPaths.I.attachments} can\'t be reached. Is its drive connected? Attachments can\'t be added until it is.');
+  }
+  if (selftest) addSamples(Store.I);
+  Nav.I.list = Settings.I.home;
+
+  if (isDesktop) {
+    await windowManager.ensureInitialized();
+    final ws = Settings.I.windowState;
+    final shotW = double.tryParse(Platform.environment['DOCKET_SHOT_WIDTH'] ?? '');
+    final opts = WindowOptions(
+      size: selftest ? Size(shotW ?? 1440, (shotW ?? 1440) * 0.6) : Size((ws['w'] as num?)?.toDouble() ?? 1440, (ws['h'] as num?)?.toDouble() ?? 900),
+      minimumSize: const Size(1100, 680),
+      center: ws['x'] == null || selftest,
+      title: 'Docket',
+      titleBarStyle: TitleBarStyle.hidden,
+      backgroundColor: Look.I.t.ground,
+    );
+    await windowManager.waitUntilReadyToShow(opts, () async {
+      if (!selftest && ws['x'] != null) {
+        await windowManager.setPosition(Offset((ws['x'] as num).toDouble(), (ws['y'] as num).toDouble()));
+      }
+      if (startHidden && !selftest) return;
+      await windowManager.show();
+      if (!selftest && ws['max'] == true) await windowManager.maximize();
+      await windowManager.focus();
+    });
+    windowManager.addListener(_WindowKeeper(marker));
+    await windowManager.setPreventClose(true);
+    if (!safeMode && !selftest) await _setupTray();
+  }
+
+  instance?.listen((s) {
+    s.listen((_) {}, onDone: () async {
+      if (await windowManager.isMinimized()) await windowManager.restore();
+      await windowManager.show();
+      await windowManager.focus();
+    });
+  });
+
+  runApp(RepaintBoundary(key: _shotKey, child: const ExcludeSemantics(child: DocketApp())));
+
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    if (selftest) {
+      await _runSelftest();
+      return;
+    }
+    if (!safeMode) unawaited(Reminders.I.start());
+    Timer.periodic(const Duration(minutes: 30), (_) => Store.I.dailyBackup(AppPaths.I.backups));
+    Timer.periodic(const Duration(seconds: 60), (_) {
+      final j = Jobs.I.current;
+      AppLog.I.fileOnly('Heartbeat · memory ${ProcessInfo.currentRss ~/ (1024 * 1024)} MB${j == null ? ' · idle' : ' · ${j.name}'} · ${Nav.I.screenName}');
+    });
+  });
+}
+
+class _TrayHandler with tray.TrayListener {
+  @override
+  void onTrayIconMouseDown() => _showWindow();
+  @override
+  void onTrayIconRightMouseDown() => tray.trayManager.popUpContextMenu();
+}
+
+Future<void> _showWindow() async {
+  await windowManager.show();
+  if (await windowManager.isMinimized()) await windowManager.restore();
+  await windowManager.focus();
+}
+
+Future<void> _setupTray() async {
+  try {
+    await tray.trayManager.setIcon(Platform.isWindows ? 'assets/tray.ico' : 'assets/icon.png');
+    await tray.trayManager.setToolTip('Docket');
+    await tray.trayManager.setContextMenu(tray.Menu(items: [
+      tray.MenuItem(label: 'Open Docket', onClick: (_) => _showWindow()),
+      tray.MenuItem(label: 'Quick add a task', onClick: (_) async {
+        await _showWindow();
+        final ctx = navKey.currentContext;
+        if (ctx != null && ctx.mounted) await showQuickAdd(ctx);
+      }),
+      tray.MenuItem.separator(),
+      tray.MenuItem(label: 'Quit Docket', onClick: (_) {
+        quitting = true;
+        windowManager.close();
+      }),
+    ]));
+    tray.trayManager.addListener(_TrayHandler());
+  } catch (e) {
+    AppLog.I.warn('The tray icon couldn\'t be set up: $e');
+  }
+}
+
+class _WindowKeeper with WindowListener {
+  _WindowKeeper(this.marker);
+  final File marker;
+  Timer? _save;
+
+  void _remember() {
+    _save?.cancel();
+    _save = Timer(const Duration(milliseconds: 600), () async {
+      final max = await windowManager.isMaximized();
+      final ws = Settings.I.windowState;
+      ws['max'] = max;
+      if (!max && !await windowManager.isFullScreen()) {
+        final b = await windowManager.getBounds();
+        ws['x'] = b.left;
+        ws['y'] = b.top;
+        ws['w'] = b.width;
+        ws['h'] = b.height;
+      }
+      Settings.I.save();
+    });
+  }
+
+  @override
+  void onWindowResized() => _remember();
+  @override
+  void onWindowMoved() => _remember();
+  @override
+  void onWindowMaximize() => _remember();
+  @override
+  void onWindowUnmaximize() => _remember();
+
+  bool _closing = false;
+
+  @override
+  void onWindowClose() async {
+    // Closing keeps Docket in the tray (so reminders still pop up), unless set to quit.
+    if (Settings.I.closeToTray && !quitting && Platform.isWindows) {
+      await windowManager.hide();
+      return;
+    }
+    if (_closing) return;
+    _closing = true;
+    try {
+      await windowManager.hide();
+    } catch (_) {}
+    Reminders.I.stop();
+    Jobs.I.stop();
+    try {
+      Store.I.close();
+    } catch (_) {}
+    try {
+      marker.deleteSync();
+    } catch (_) {}
+    AppLog.I.info('Closed');
+    await AppLog.I.flush();
+    try {
+      await tray.trayManager.destroy();
+    } catch (_) {}
+    WinScreen.terminate(0);
+  }
+}
+
+/// After "Move…" of the data folder: the new place is in use, so the old copy goes.
+void _finishDataMove() {
+  try {
+    final base = Platform.environment['LOCALAPPDATA'];
+    if (base == null) return;
+    final pointer = File(AppPaths.pointerFileFor(p.join(base, 'Docket')));
+    if (!pointer.existsSync()) return;
+    final m = jsonDecode(pointer.readAsStringSync()) as Map;
+    final old = m['old'] as String?;
+    if (old == null || old == AppPaths.I.data) return;
+    if (!File(p.join(AppPaths.I.data, 'docket.db')).existsSync()) return;
+    for (final name in ['docket.db', 'docket.db-wal', 'docket.db-shm', 'settings.json', 'appearance.json']) {
+      final f = File(p.join(old, name));
+      if (f.existsSync()) f.deleteSync();
+    }
+    for (final d in ['logs', 'backups', 'fonts']) {
+      final dir = Directory(p.join(old, d));
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    }
+    m.remove('old');
+    pointer.writeAsStringSync(jsonEncode(m));
+    AppLog.I.info('Finished moving the data folder to ${AppPaths.I.data}');
+  } catch (e) {
+    AppLog.I.warn('Couldn\'t tidy up after moving the data folder: $e');
+  }
+}
+
+// ---------------- self-test (CI) ----------------
+
+Future<void> _screenshot(String name) async {
+  await Future<void>.delayed(const Duration(milliseconds: 500));
+  await WidgetsBinding.instance.endOfFrame;
+  try {
+    final b = _shotKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (b == null) return;
+    final img = await b.toImage(pixelRatio: 1);
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    if (data == null) return;
+    final suffix = Platform.environment['DOCKET_SHOT_WIDTH'] ?? '';
+    File(p.join(AppPaths.I.logs, 'selftest-$name${suffix.isEmpty ? '' : '-$suffix'}.png')).writeAsBytesSync(data.buffer.asUint8List());
+  } catch (e) {
+    AppLog.I.warn('Screenshot $name failed: $e');
+  }
+}
+
+Future<void> _runSelftest() async {
+  var ok = true;
+  final out = StringBuffer();
+  void check(bool c, String what) {
+    out.writeln('${c ? 'OK  ' : 'FAIL'} $what');
+    if (!c) ok = false;
+  }
+
+  final s = Store.I;
+  try {
+    check(parseDue('every last friday') != null, 'dates: "every last friday" is understood');
+    check(s.tasks.length >= 14, 'sample tasks made (${s.tasks.length})');
+    final plants = s.tasks.firstWhere((t) => t.title == 'Water the plants');
+    check(!plants.done && s.completionsOf(plants.id).where((o) => o.kind == 'complete').length == 2, 'a repeating task keeps its completions');
+    final urgent = FilterQuery.parse('(today | overdue) & (p1 | p2)').run(s);
+    check(urgent.first.$2.isNotEmpty, 'filters run (${urgent.first.$2.length} urgent)');
+    check(s.historyCount() > 20, 'history recorded (${s.historyCount()} changes)');
+    final before = s.task(plants.id)!.due!.date;
+    s.complete(s.task(plants.id)!);
+    check(s.task(plants.id)!.due!.date.isAfter(before), 'completing a repeating task moves it on');
+    s.undo();
+    check(s.task(plants.id)!.due!.date == before, 'undo puts it back');
+
+    // Backup round trip.
+    final job = Job('test', (_) async => null);
+    final path = p.join(AppPaths.I.root, 'selftest-backup.docket.zip');
+    final outFile = await exportBackup(s, path, job);
+    check(File(outFile).existsSync(), 'a backup can be exported');
+    final again = await importBackup(s, outFile, job);
+    check(again.startsWith('0 new'), 'importing the same backup adds nothing ($again)');
+
+    // Every screen, with screenshots.
+    final nav = Nav.I;
+    nav.openList('today');
+    await _screenshot('today');
+    final home = s.projects.firstWhere((x) => x.name == 'Home');
+    nav.openList('project:${home.id}');
+    await _screenshot('project-list');
+    final flights = s.tasks.firstWhere((t) => t.title == 'Book flights');
+    nav.openList('project:${flights.project}');
+    nav.openTask(flights.id);
+    await _screenshot('task-detail');
+    nav.openTask(plants.id);
+    await _screenshot('task-repeating');
+    nav.closeTask();
+    final work = s.projects.firstWhere((x) => x.name == 'Work');
+    nav.openList('project:${work.id}');
+    await _screenshot('project-board');
+    Settings.I.view('project:${home.id}').layout = 'grid';
+    nav.openList('project:${home.id}');
+    await _screenshot('project-grid');
+    nav.openList('upcoming');
+    await _screenshot('upcoming');
+    nav.openList('filter:${s.filters.firstWhere((f) => f.name == 'Urgent').id}');
+    await _screenshot('filter');
+    Settings.I.calMode = 'week';
+    nav.go(PageId.calendar);
+    await _screenshot('calendar-week');
+    Settings.I.calMode = 'month';
+    Settings.I.save();
+    await _screenshot('calendar-month');
+    nav.go(PageId.payments);
+    await _screenshot('payments');
+    nav.go(PageId.history);
+    await _screenshot('history');
+    nav.go(PageId.stats);
+    await _screenshot('progress');
+    nav.go(PageId.settings);
+    await _screenshot('settings');
+    nav.go(PageId.look);
+    await _screenshot('look');
+    nav.go(PageId.tasks);
+    nav.openList('today');
+    final ctx = navKey.currentContext;
+    if (ctx != null && ctx.mounted) {
+      unawaited(showQuickAdd(ctx));
+      await _screenshot('quick-add');
+    }
+    nav.toggle('keys');
+    await _screenshot('keys');
+    nav.toggle('keys');
+    check(AppLog.I.errorCount == 0, 'no errors while drawing every screen (${AppLog.I.errorCount})');
+    check(Day.today().toString().length == 10, 'today is $appVersion ${Day.today()}');
+  } catch (e, stack) {
+    check(false, 'self-test crashed: $e');
+    AppLog.I.error('Self-test crashed', e, stack);
+  }
+  final report = '${ok ? 'SELFTEST PASSED' : 'SELFTEST FAILED'}\n$out\n--- log ---\n${AppLog.I.lines.join('\n')}';
+  File(p.join(AppPaths.I.logs, 'selftest.txt')).writeAsStringSync(report);
+  await AppLog.I.flush();
+  try {
+    Store.I.close();
+  } catch (_) {}
+  exit(ok ? 0 : 1);
+}
