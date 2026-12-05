@@ -388,26 +388,32 @@ class PageHeader extends StatelessWidget {
   final Widget? leading;
   final List<Widget>? trailing;
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-        child: Row(
-          children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 8)],
-            Flexible(flex: 0, child: Text(title, style: ts(size: lk.fontSize + 2, w: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
-            const SizedBox(width: 10),
-            Expanded(flex: 2, child: Text(desc, style: ts(c: tk.faint), maxLines: 1, overflow: TextOverflow.ellipsis)),
-            if (trailing != null)
-              // On a narrow window the buttons wrap onto a second line instead of running off the edge.
-              Flexible(
-                flex: 6,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: trailing!),
-                ),
-              ),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final head = Row(children: [
+          if (leading != null) ...[leading!, const SizedBox(width: 8)],
+          Flexible(flex: 0, child: Text(title, style: ts(size: lk.fontSize + 2, w: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(desc, style: ts(c: tk.faint), maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ]);
+        final buttons = trailing == null
+            ? null
+            : Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: 0, runSpacing: 6, children: trailing!);
+        // Narrow: the buttons go on their own line under the title rather than squeezing it.
+        final narrow = box.maxWidth < 780 && trailing != null && trailing!.length > 2;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          child: narrow
+              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  head,
+                  const SizedBox(height: 8),
+                  Align(alignment: Alignment.centerRight, child: buttons),
+                ])
+              : Row(children: [
+                  Expanded(child: head),
+                  if (buttons != null) ...[const SizedBox(width: 8), buttons],
+                ]),
+        );
+      });
 }
 
 /// Section heading inside a page.

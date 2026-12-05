@@ -1,3 +1,7 @@
+## Docket 1.0.1
+
+- On a narrow window (or with a task open beside a list), a screen's buttons move onto their own line under the title instead of squeezing it.
+
 ## Docket 1.0.0: the Windows app
 
 The first version: everything Todoist does, without a paywall, plus a grid view, a calendar of everything, payments and contracts, and a full history.
