@@ -595,62 +595,57 @@ class Rail extends StatelessWidget {
 
   Widget _build(BuildContext context) {
     final nav = Nav.I;
+    // Icon and name side by side; a count or a dot on the right.
     Widget item(IconData icon, String label, bool active, VoidCallback onTap, {int? badge, bool dot = false}) => Hoverable(
           builder: (h) => GestureDetector(
             onTap: onTap,
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
               child: Container(
-                width: 68,
-                margin: const EdgeInsets.symmetric(vertical: 2),
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                height: 36 * sc,
+                margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: active ? tk.raised : (h ? tk.raised.withValues(alpha: 0.5) : null),
                   borderRadius: BorderRadius.circular(lk.rControl + 2),
                 ),
-                child: Column(
-                  children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Icon(icon, size: 22 * sc, color: active ? lk.acc : tk.sec),
-                        if (badge != null && badge > 0)
-                          Positioned(
-                            right: -12,
-                            top: -6,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                              decoration: BoxDecoration(color: lk.acc, borderRadius: BorderRadius.circular(8)),
-                              child: Text('$badge', style: ts(size: 9.5, w: FontWeight.w700, c: lk.onAcc, tab: true)),
-                            ),
-                          ),
-                        if (dot) Positioned(right: -3, top: -2, child: Dot(lk.acc, size: 7)),
-                      ],
+                child: Row(children: [
+                  Icon(icon, size: 20 * sc, color: active ? lk.acc : tk.sec),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(label, style: ts(size: 14, c: active ? tk.text : tk.sec, w: active ? FontWeight.w600 : null), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  if (badge != null && badge > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(color: lk.acc, borderRadius: BorderRadius.circular(9)),
+                      child: Text('$badge', style: ts(size: 11, w: FontWeight.w700, c: lk.onAcc, tab: true)),
                     ),
-                    const SizedBox(height: 4),
-                    Text(label, style: ts(size: 12, c: active ? tk.text : tk.sec), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
+                  if (dot) Dot(lk.acc, size: 7 * sc),
+                ]),
               ),
             ),
           ),
         );
     final todayCount = todayBadge();
     return Container(
-      width: 78,
+      width: 176 * sc,
       color: tk.rail,
       child: Column(
         children: [
-          const SizedBox(height: 10),
-          const DocketLogo(size: 46),
-          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 12, 14),
+            child: Row(children: [
+              DocketLogo(size: 34 * sc),
+              const SizedBox(width: 10),
+              Text('Docket', style: ts(size: 16, w: FontWeight.w700)),
+            ]),
+          ),
           item(Icons.check_circle_outline, 'Tasks', nav.page == PageId.tasks, () => nav.go(PageId.tasks), badge: todayCount),
           item(Icons.calendar_month_outlined, 'Calendar', nav.page == PageId.calendar, () => nav.go(PageId.calendar)),
           item(Icons.receipt_long_outlined, 'Payments', nav.page == PageId.payments, () => nav.go(PageId.payments), dot: paymentsAttention()),
           item(Icons.history, 'History', nav.page == PageId.history, () => nav.go(PageId.history)),
           item(Icons.insights_outlined, 'Progress', nav.page == PageId.stats, () => nav.go(PageId.stats)),
           const Spacer(),
-          Container(height: 1, width: 40, color: tk.line, margin: const EdgeInsets.symmetric(vertical: 6)),
+          Container(height: 1, color: tk.line, margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6)),
           item(Icons.palette_outlined, 'Look', nav.page == PageId.look, () => nav.go(PageId.look)),
           item(Icons.settings_outlined, 'Settings', nav.page == PageId.settings, () => nav.go(PageId.settings)),
           item(Icons.keyboard_outlined, 'Keys', nav.keysOpen, () => nav.toggle('keys')),

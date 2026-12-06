@@ -98,7 +98,7 @@ class _SidebarState extends State<Sidebar> {
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: Container(
-              height: lk.hRow + 14 * sc,
+              height: 27 * sc,
               margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
               padding: EdgeInsets.only(left: 10 + indent, right: 8),
               decoration: BoxDecoration(
@@ -127,7 +127,7 @@ class _SidebarState extends State<Sidebar> {
     }
 
     Widget header(String text, bool open, VoidCallback toggle, {VoidCallback? onAdd, String? addTip}) => Padding(
-          padding: const EdgeInsets.fromLTRB(18, 18, 12, 4),
+          padding: const EdgeInsets.fromLTRB(18, 14, 12, 2),
           child: Row(children: [
             GestureDetector(
               onTap: toggle,
@@ -178,7 +178,7 @@ class _SidebarState extends State<Sidebar> {
       color: tk.panel,
       child: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
+          padding: const EdgeInsets.fromLTRB(10, 16, 10, 8),
           child: Row(children: [
             Expanded(child: Btn('Quick add', icon: Icons.add, onTap: () => showQuickAdd(context, project: _ctxProject()), tooltip: 'Q')),
           ]),
@@ -1349,6 +1349,19 @@ class BulkBar extends StatelessWidget {
 
 // ---------------- Upcoming ----------------
 
+/// Self-test hooks for Upcoming: move a week as the arrows do, then scroll back up by hand.
+class UpcomingViewTest {
+  static void move(int weeks) {
+    final s = _UpcomingViewState._live;
+    s?.goTo(s.week.add(7 * weeks));
+  }
+
+  static void scrollTop() {
+    final s = _UpcomingViewState._live;
+    if (s != null && s.scroll.hasClients) s.scroll.jumpTo(0);
+  }
+}
+
 class UpcomingView extends StatefulWidget {
   const UpcomingView({super.key});
   @override
@@ -1356,28 +1369,95 @@ class UpcomingView extends StatefulWidget {
 }
 
 class _UpcomingViewState extends State<UpcomingView> {
-  Day start = Day.today();
+  /// The week shown in the strip (follows the scrolling).
+  Day week = weekStartOf(Day.today(), cfg.weekStart);
+
+  /// The day picked in the strip.
+  Day? picked;
+
+  /// Days added past the usual range when moving further ahead.
+  int extra = 0;
   String? adding;
   final scroll = ScrollController();
+  final viewport = GlobalKey();
+  final Map<Day, GlobalKey> dayKeys = {};
+
+  GlobalKey keyFor(Day d) => dayKeys[d] ??= GlobalKey();
+
+  /// For the self-test: move a week ahead or back, as the arrows do.
+  static _UpcomingViewState? _live;
+
+  @override
+  void initState() {
+    super.initState();
+    _live = this;
+  }
+
+  @override
+  void dispose() {
+    if (_live == this) _live = null;
+    scroll.dispose();
+    super.dispose();
+  }
+
+  /// Scrolls to a day (the whole list stays: today and earlier weeks are just above).
+  void goTo(Day d) {
+    final today = Day.today();
+    if (d.isBefore(today)) d = today;
+    final needed = d.diff(today) + 14 - cfg.upcomingDays;
+    setState(() {
+      if (needed > extra) extra = needed;
+      week = weekStartOf(d, cfg.weekStart);
+      picked = d;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (d == today && scroll.hasClients) {
+        scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+        return;
+      }
+      final ctx = dayKeys[d]?.currentContext;
+      if (ctx != null) Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
+  }
+
+  /// As the list scrolls, the strip shows the week of the first day in view.
+  bool _onScroll(ScrollNotification n) {
+    if (n is! ScrollUpdateNotification && n is! ScrollEndNotification) return false;
+    final vp = viewport.currentContext?.findRenderObject() as RenderBox?;
+    if (vp == null) return false;
+    final top = vp.localToGlobal(Offset.zero).dy;
+    Day? first;
+    for (final e in dayKeys.entries) {
+      final box = e.value.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.attached) continue;
+      final y = box.localToGlobal(Offset.zero).dy;
+      if (y >= top - 4 && (first == null || e.key.isBefore(first))) first = e.key;
+    }
+    if (first != null) {
+      final w = weekStartOf(first, cfg.weekStart);
+      if (w != week) setState(() => week = w);
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
     final today = Day.today();
-    final days = cfg.upcomingDays;
+    final days = cfg.upcomingDays + extra;
     final open = st.openTasks.toList();
     final overdue = open.where((t) => t.due != null && t.due!.date.isBefore(today)).toList()
       ..sort((a, b) => a.due!.date.compareTo(b.due!.date));
     final byDay = <Day, List<Task>>{};
     for (final t in open) {
       final d = t.due?.date;
-      if (d == null || d.isBefore(start) || d.diff(start) >= days) continue;
+      if (d == null || d.isBefore(today) || d.diff(today) >= days) continue;
       (byDay[d] ??= []).add(t);
     }
-    final payments = cfg.calShowPayments ? contractDates(start, start.add(days)) : <ContractDate>[];
+    final payments = cfg.calShowPayments ? contractDates(today, today.add(days)) : <ContractDate>[];
     final visible = <String>[];
-    final ws = weekStartOf(start, cfg.weekStart);
+    final ws = week;
     final items = <Widget>[];
-    if (overdue.isNotEmpty && !start.isAfter(today)) {
+    if (overdue.isNotEmpty) {
       final g = Group('overdue', 'Overdue', overdue: true, canAdd: false)..tasks.addAll(overdue);
       items.add(_dayHeader('Overdue', null, overdue.length, overdue: true, g: g));
       for (final t in overdue) {
@@ -1386,10 +1466,10 @@ class _UpcomingViewState extends State<UpcomingView> {
       }
     }
     for (var i = 0; i < days; i++) {
-      final d = start.add(i);
+      final d = today.add(i);
       final list = (byDay[d] ?? [])..sort((a, b) => (a.due!.time ?? '99').compareTo(b.due!.time ?? '99') != 0 ? (a.due!.time ?? '99').compareTo(b.due!.time ?? '99') : a.priority.compareTo(b.priority));
       final g = Group('d$d', fullDayLabel(d), day: d)..tasks.addAll(list);
-      items.add(_dayHeader(fullDayLabel(d), dayLabel(d), list.length, g: g));
+      items.add(KeyedSubtree(key: keyFor(d), child: _dayHeader(fullDayLabel(d), dayLabel(d), list.length, g: g)));
       for (final c in payments.where((c) => c.day == d)) {
         items.add(Padding(
           padding: EdgeInsets.fromLTRB(26 * sc + 4, 6, 8, 6),
@@ -1412,55 +1492,70 @@ class _UpcomingViewState extends State<UpcomingView> {
     return Container(
       color: tk.ground,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        PageHeader('Upcoming', 'The next $days days${overdue.isEmpty ? '' : ' · ${overdue.length} overdue'}', maxWidth: cfg.listWidth, trailing: [
-          Btn('Today', dense: false, onTap: () => setState(() => start = today)),
+        PageHeader('Upcoming', 'From today, $days days ahead${overdue.isEmpty ? '' : ' · ${overdue.length} overdue'}', maxWidth: cfg.listWidth, trailing: [
+          Btn('Today', dense: false, onTap: () => goTo(today)),
           const SizedBox(width: 4),
-          IconBtn(Icons.chevron_left, tooltip: 'Previous week', onTap: () => setState(() => start = start.add(-7).isBefore(today) ? today : start.add(-7))),
-          IconBtn(Icons.chevron_right, tooltip: 'Next week', onTap: () => setState(() => start = weekStartOf(start, cfg.weekStart).add(7))),
+          IconBtn(Icons.chevron_left, tooltip: 'Previous week', onTap: () => goTo(week.add(-7))),
+          IconBtn(Icons.chevron_right, tooltip: 'Next week', onTap: () => goTo(week.add(7))),
           const SizedBox(width: 8),
-          Btn.primary('Add task', icon: Icons.add, onTap: () => showQuickAdd(context, day: start)),
+          Btn.primary('Add task', icon: Icons.add, onTap: () => showQuickAdd(context, day: picked ?? today)),
         ]),
         if (Nav.I.ticked.isNotEmpty) BulkBar(ids: Nav.I.ticked.toList()),
-        // The week strip: click a day to jump to it; drop a task on it to move it there.
-        Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: cfg.listWidth + 32), child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Row(children: [
-            for (var i = 0; i < 7; i++)
-              Expanded(
-                child: Builder(builder: (_) {
-                  final d = ws.add(i);
-                  final n = open.where((t) => t.due?.date == d).length;
-                  final past = d.isBefore(today);
-                  return DragTarget<List<String>>(
-                    onAcceptWithDetails: (x) => dropInto(x.data, Group('d$d', '', day: d), null),
-                    builder: (context, cand, _) => Hoverable(
-                      builder: (h) => GestureDetector(
-                        onTap: past ? null : () => setState(() => start = d),
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 2),
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          decoration: BoxDecoration(
-                            color: cand.isNotEmpty ? lk.tint(tk.panel, 0.2) : (d == start ? lk.tint(tk.panel, 0.12) : (h ? tk.raised : tk.panel)),
-                            borderRadius: BorderRadius.circular(lk.rControl),
-                            border: Border.all(color: d == today ? lk.acc.withValues(alpha: 0.6) : tk.line),
+        // The week strip: click a day to go to it; drop a task on it to move it there.
+        Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: cfg.listWidth + 32),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Row(children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Builder(builder: (_) {
+                      final d = ws.add(i);
+                      final n = open.where((t) => t.due?.date == d).length;
+                      final past = d.isBefore(today);
+                      final sel = d == (picked ?? today) && weekStartOf(d, cfg.weekStart) == week;
+                      return DragTarget<List<String>>(
+                        onAcceptWithDetails: (x) => dropInto(x.data, Group('d$d', '', day: d), null),
+                        builder: (context, cand, _) => Hoverable(
+                          builder: (h) => GestureDetector(
+                            onTap: past ? null : () => goTo(d),
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 2),
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              decoration: BoxDecoration(
+                                color: cand.isNotEmpty ? lk.tint(tk.panel, 0.2) : (sel ? lk.tint(tk.panel, 0.12) : (h && !past ? tk.raised : tk.panel)),
+                                borderRadius: BorderRadius.circular(lk.rControl),
+                                border: Border.all(color: d == today ? lk.acc.withValues(alpha: 0.6) : tk.line),
+                              ),
+                              child: Column(children: [
+                                Text(weekdayShort[d.weekday - 1], style: ts(size: 11, c: past ? tk.faint : tk.sec)),
+                                Text('${d.d}', style: ts(w: FontWeight.w700, c: past ? tk.faint : tk.text, tab: true)),
+                                Text(n == 0 ? ' ' : '$n', style: ts(size: 11, c: tk.faint, tab: true)),
+                              ]),
+                            ),
                           ),
-                          child: Column(children: [
-                            Text(weekdayShort[d.weekday - 1], style: ts(size: 11, c: past ? tk.faint : tk.sec)),
-                            Text('${d.d}', style: ts(w: FontWeight.w700, c: past ? tk.faint : tk.text, tab: true)),
-                            Text(n == 0 ? ' ' : '$n', style: ts(size: 11, c: tk.faint, tab: true)),
-                          ]),
                         ),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-          ]),
-        ))),
+                      );
+                    }),
+                  ),
+              ]),
+            ),
+          ),
+        ),
         Expanded(
           child: LayoutBuilder(builder: (context, box) {
             final pad = math.max(16.0, (box.maxWidth - cfg.listWidth) / 2);
-            return ListView(controller: scroll, padding: EdgeInsets.fromLTRB(pad, 0, pad, 80), children: items);
+            // One continuous list from today: earlier weeks are always just a scroll up.
+            return NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: SingleChildScrollView(
+                key: viewport,
+                controller: scroll,
+                padding: EdgeInsets.fromLTRB(pad, 0, pad, 80),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: items),
+              ),
+            );
           }),
         ),
       ]),

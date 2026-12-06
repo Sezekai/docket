@@ -411,7 +411,8 @@ class PageHeader extends StatelessWidget {
         // Narrow: the buttons go on their own line under the title rather than squeezing it.
         final narrow = box.maxWidth < 780 && trailing != null && trailing!.length > 2;
         return Padding(
-          padding: EdgeInsets.fromLTRB(maxWidth == null ? 12 : 16, 10, maxWidth == null ? 12 : 16, 8),
+          // Always a margin above, so nothing sits against the title bar.
+          padding: EdgeInsets.fromLTRB(maxWidth == null ? 16 : 16, 18, maxWidth == null ? 16 : 16, 10),
           child: narrow
               ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   head,

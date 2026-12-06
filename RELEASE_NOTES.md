@@ -1,3 +1,10 @@
+# 1.2.0
+
+- Upcoming is now one continuous list from today. The arrows and the week strip scroll to a week, so you can always scroll back up to this week. The strip follows the list as you scroll.
+- The left bar now shows each section's name next to its icon and is wider to fit.
+- The rows in the lists sidebar (Inbox, Today, projects and so on) are about 30% shorter, with the icons and text kept at the same size.
+- Every page now keeps a margin at the top.
+
 ## Docket 1.1.0
 
 - Keyboard shortcuts work all the time now. Before, they stopped once you'd clicked in a text box.

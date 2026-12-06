@@ -26,6 +26,7 @@ import 'ui/app_icon.dart';
 import 'ui/look.dart';
 import 'ui/quick_add.dart';
 import 'ui/reminders.dart';
+import 'ui/tasks_page.dart' show UpcomingViewTest;
 
 const appVersion = String.fromEnvironment('DOCKET_VERSION', defaultValue: 'dev');
 const _instancePort = 47652;
@@ -354,6 +355,10 @@ Future<void> _runSelftest() async {
     await _screenshot('project-grid');
     nav.openList('upcoming');
     await _screenshot('upcoming');
+    UpcomingViewTest.move(1);
+    await _screenshot('upcoming-next-week');
+    UpcomingViewTest.scrollTop();
+    await _screenshot('upcoming-back');
     nav.openList('filter:${s.filters.firstWhere((f) => f.name == 'Urgent').id}');
     await _screenshot('filter');
     Settings.I.calMode = 'week';
