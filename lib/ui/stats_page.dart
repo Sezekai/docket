@@ -182,12 +182,12 @@ class StatsPage extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(color: tk.panel, borderRadius: BorderRadius.circular(lk.rPanel), border: Border.all(color: tk.line)),
         child: Row(children: [
-          Icon(icon, size: 22, color: warn ? tk.warn : tk.sec),
+          Icon(icon, size: 22 * sc, color: warn ? tk.warn : tk.sec),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(label, style: ts(size: 12, c: tk.sec)),
-              Text(value, style: ts(size: lk.fontSize + 3, w: FontWeight.w700, tab: true)),
+              Text(value, style: ts(size: 16, w: FontWeight.w700, tab: true)),
               Text(sub, style: ts(size: 12, c: tk.faint)),
             ]),
           ),
@@ -202,9 +202,9 @@ class StatsPage extends StatelessWidget {
           Row(children: [
             Text(label, style: ts(size: 12, c: tk.sec)),
             const Spacer(),
-            if (n >= goal) Icon(Icons.check_circle, size: 15, color: tk.ok),
+            if (n >= goal) Icon(Icons.check_circle, size: 15 * sc, color: tk.ok),
           ]),
-          Text('$n of $goal', style: ts(size: lk.fontSize + 3, w: FontWeight.w700, tab: true)),
+          Text('$n of $goal', style: ts(size: 16, w: FontWeight.w700, tab: true)),
           const SizedBox(height: 6),
           Progress(value: goal == 0 ? 1 : (n / goal).clamp(0, 1), height: 6),
           const SizedBox(height: 4),

@@ -180,7 +180,7 @@ class _HistoryPageState extends State<HistoryPage> {
             ),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(width: 48, child: Text(_time(o.ts), style: ts(c: tk.faint, size: 12, tab: true))),
-              Icon(icon, size: 16, color: color),
+              Icon(icon, size: 16 * sc, color: color),
               const SizedBox(width: 8),
               Expanded(
                 child: Text.rich(TextSpan(children: [

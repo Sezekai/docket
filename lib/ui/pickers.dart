@@ -184,7 +184,7 @@ class _DuePickerState extends State<_DuePicker> {
             child: Column(children: [
               if (widget.allowTime)
                 Row(children: [
-                  Icon(Icons.schedule, size: 16, color: tk.sec),
+                  Icon(Icons.schedule, size: 16 * sc, color: tk.sec),
                   const SizedBox(width: 8),
                   Text('Time', style: ts(c: tk.sec)),
                   const Spacer(),
@@ -206,7 +206,7 @@ class _DuePickerState extends State<_DuePicker> {
               if (widget.allowRepeat) ...[
                 const SizedBox(height: 6),
                 Row(children: [
-                  Icon(Icons.repeat, size: 16, color: tk.sec),
+                  Icon(Icons.repeat, size: 16 * sc, color: tk.sec),
                   const SizedBox(width: 8),
                   Text('Repeat', style: ts(c: tk.sec)),
                   const Spacer(),

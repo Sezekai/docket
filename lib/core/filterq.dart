@@ -48,6 +48,10 @@ List<String> _splitTop(String s, String sep) {
   var depth = 0, start = 0;
   for (var i = 0; i < s.length; i++) {
     final c = s[i];
+    if (c == '\\') {
+      i++;
+      continue;
+    }
     if (c == '(') depth++;
     if (c == ')') depth--;
     if (c == sep && depth == 0) {
@@ -166,10 +170,18 @@ class _Parser {
       return n;
     }
     final start = i;
+    // A backslash keeps the next character as part of a name: #Personal \& Home.
+    final buf = StringBuffer();
     while (!done && !'&|)'.contains(s[i])) {
+      if (s[i] == '\\' && i + 1 < s.length) {
+        buf.write(s[i + 1]);
+        i += 2;
+        continue;
+      }
+      buf.write(s[i]);
       i++;
     }
-    final term = s.substring(start, i).trim();
+    final term = buf.toString().trim();
     if (term.isEmpty) throw FormatException('Something is missing near "${s.substring(start)}"');
     return _term(term);
   }
@@ -239,6 +251,12 @@ _Node _term(String raw) {
     case 'subtask':
     case 'subtasks':
       return _Term((t, c) => t.parent != null);
+    case 'no section':
+      return _Term((t, c) => t.section == null);
+    case 'has deadline':
+    case 'has: deadline':
+    case 'deadline':
+      return _Term((t, c) => t.deadline != null);
     case 'no description':
       return _Term((t, c) => t.notes.trim().isEmpty);
     case 'has description':
@@ -261,7 +279,7 @@ _Node _term(String raw) {
         return !d.isBefore(ws) && d.isBefore(ws.add(7));
       });
   }
-  var m = RegExp(r'^p([1-4])$').firstMatch(l);
+  var m = RegExp(r'^(?:p|priority\s*:?\s*)([1-4])$').firstMatch(l);
   if (m != null) {
     final p = int.parse(m.group(1)!);
     return _Term((t, c) => t.priority == p);

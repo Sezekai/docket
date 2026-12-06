@@ -66,6 +66,12 @@ void main() {
     expect(run('search: d'), ['D']);
     expect(run('due before: tomorrow'), ['A', 'B']);
     expect(FilterQuery.parse('today, overdue').parts.length, 2);
+    expect(run('priority 1'), ['A']);
+    expect(run('Priority 1 | priority: 2'), ['A']);
+    s.create(T.project, {'name': 'Personal & Home', 'order': 9.0});
+    saveQuickAdd(parseQuickAdd('E #Personal & Home', s, now: now), s);
+    expect(run(r'#Personal \& Home'), ['E']);
+    expect(run('no section & !#Personal \\& Home & !no date'), ['A', 'B', 'D']);
     expect(() => FilterQuery.parse('banana'), throwsFormatException);
     expect(FilterQuery.parse('p1').matches(s.task(id1)!, s, now: now), isTrue);
     expect(Day.today(now).toString(), '2026-12-05');

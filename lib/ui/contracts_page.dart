@@ -158,7 +158,7 @@ class _ContractsPageState extends State<ContractsPage> {
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: tk.panel, borderRadius: BorderRadius.circular(lk.rPanel), border: Border.all(color: tk.line)),
         child: Row(children: [
-          Icon(icon, size: 18, color: warn ? tk.warn : tk.sec),
+          Icon(icon, size: 18 * sc, color: warn ? tk.warn : tk.sec),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -198,7 +198,7 @@ class _ContractsPageState extends State<ContractsPage> {
               border: Border.all(color: sel ? lk.outline : tk.line, width: sel ? lk.outlineWidth : 1),
             ),
             child: Row(children: [
-              Icon(c.kind == 'payment' ? Icons.payments_outlined : (c.kind == 'contract' ? Icons.description_outlined : Icons.event_busy_outlined), size: 20, color: tk.sec),
+              Icon(c.kind == 'payment' ? Icons.payments_outlined : (c.kind == 'contract' ? Icons.description_outlined : Icons.event_busy_outlined), size: 20 * sc, color: tk.sec),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -206,8 +206,8 @@ class _ContractsPageState extends State<ContractsPage> {
                     Flexible(child: Text(c.name, style: ts(w: FontWeight.w600), overflow: TextOverflow.ellipsis)),
                     if (c.provider.isNotEmpty) ...[const SizedBox(width: 8), Flexible(child: Text(c.provider, style: ts(c: tk.sec), overflow: TextOverflow.ellipsis))],
                     if (c.category.isNotEmpty) ...[const SizedBox(width: 8), TagChip(c.category, tk.sec)],
-                    if (c.autoRenew) ...[const SizedBox(width: 8), Tooltip(message: 'Renews by itself', child: Icon(Icons.autorenew, size: 14, color: tk.faint))],
-                    if (c.files.isNotEmpty) ...[const SizedBox(width: 6), Icon(Icons.attach_file, size: 13, color: tk.faint)],
+                    if (c.autoRenew) ...[const SizedBox(width: 8), Tooltip(message: 'Renews by itself', child: Icon(Icons.autorenew, size: 14 * sc, color: tk.faint))],
+                    if (c.files.isNotEmpty) ...[const SizedBox(width: 6), Icon(Icons.attach_file, size: 13 * sc, color: tk.faint)],
                   ]),
                   const SizedBox(height: 3),
                   Wrap(children: [
@@ -421,7 +421,7 @@ class _ContractEditorState extends State<ContractEditor> {
                         : Column(children: [
                             for (final f in x.files)
                               Row(children: [
-                                Icon(Icons.insert_drive_file_outlined, size: 15, color: tk.sec),
+                                Icon(Icons.insert_drive_file_outlined, size: 15 * sc, color: tk.sec),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: GestureDetector(
@@ -449,7 +449,7 @@ class _ContractEditorState extends State<ContractEditor> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Icon(opIcon(o).$1, size: 14, color: opIcon(o).$2),
+                      Icon(opIcon(o).$1, size: 14 * sc, color: opIcon(o).$2),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(

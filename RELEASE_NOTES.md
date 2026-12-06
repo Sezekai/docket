@@ -1,3 +1,14 @@
+## Docket 1.1.0
+
+- Keyboard shortcuts work all the time now. Before, they stopped once you'd clicked in a text box.
+- Filters understand `priority 1`…`priority 4` (as Todoist writes them), `no section`, and names with `&` written as `\&` (`#Personal \& Home`).
+- Grid view fills each row with cards, and the title gets the card's full width (the project moves under it). The board's columns share the space and grow up to 560 px each.
+- The list view (and Upcoming) sits in the middle with margins either side. View → List width sets how wide it goes.
+- The side menu is wider, with bigger items, icons and text. The rail is bigger too.
+- The logo, the taskbar icon and the tray icon follow your accent colour.
+- Bigger text in Appearance now makes all the text bigger, the smallest included, along with icons, buttons and row heights.
+- Tidier alignment: tick circles line up with the task's first line, and "Add task" lines up with the tick circles. Quick add has more room between the name and the description.
+
 ## Docket 1.0.2
 
 - Fixed: importing from Todoist failed straight away with "HTTP headers are not mutable". The whole import is now tested against a pretend Todoist before each release.

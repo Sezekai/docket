@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -50,7 +51,7 @@ class _TasksPageState extends State<TasksPage> {
           if (!nav.railHidden && !nav.panelsHidden) ...[
             SizedBox(width: cfg.sidebarWidth, child: const Sidebar()),
             Splitter(onDrag: (dx) {
-              cfg.sidebarWidth = (cfg.sidebarWidth + dx).clamp(200, 420);
+              cfg.sidebarWidth = (cfg.sidebarWidth + dx).clamp(240, 480);
               setState(() {});
             }, onEnd: cfg.save),
           ],
@@ -97,9 +98,9 @@ class _SidebarState extends State<Sidebar> {
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: Container(
-              height: lk.hRow + 6,
-              margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-              padding: EdgeInsets.only(left: 6 + indent, right: 4),
+              height: lk.hRow + 14 * sc,
+              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+              padding: EdgeInsets.only(left: 10 + indent, right: 8),
               decoration: BoxDecoration(
                 color: active ? lk.tint(tk.panel, 0.12) : (h ? tk.raised : null),
                 borderRadius: BorderRadius.circular(lk.rControl),
@@ -107,16 +108,16 @@ class _SidebarState extends State<Sidebar> {
               ),
               child: Row(children: [
                 if (hasKids)
-                  GestureDetector(onTap: onToggle, child: Icon(open ? Icons.expand_more : Icons.chevron_right, size: 14, color: tk.faint))
+                  GestureDetector(onTap: onToggle, child: SizedBox(width: 18 * sc, child: Icon(open ? Icons.expand_more : Icons.chevron_right, size: 16 * sc, color: tk.faint)))
                 else if (indent > 0)
-                  const SizedBox(width: 14),
-                Icon(icon, size: 16, color: iconColor ?? (active ? lk.acc : tk.sec)),
-                const SizedBox(width: 8),
-                Expanded(child: Text(label, style: ts(c: active ? tk.text : tk.text, w: active ? FontWeight.w600 : null), overflow: TextOverflow.ellipsis)),
+                  SizedBox(width: 18 * sc),
+                Icon(icon, size: 19 * sc, color: iconColor ?? (active ? lk.acc : tk.sec)),
+                const SizedBox(width: 10),
+                Expanded(child: Text(label, style: ts(size: 14, w: active ? FontWeight.w600 : null), overflow: TextOverflow.ellipsis)),
                 if (h && onMenu != null)
-                  Builder(builder: (bctx) => IconBtn(Icons.more_horiz, size: 14, box: 22, onTap: () => onMenu()))
+                  Builder(builder: (bctx) => IconBtn(Icons.more_horiz, size: 16, box: 26, onTap: () => onMenu()))
                 else if (count != null && count > 0)
-                  Text('$count', style: ts(size: 12, c: tk.faint, tab: true)),
+                  Text('$count', style: ts(size: 13, c: tk.faint, tab: true)),
                 ?trailing,
               ]),
             ),
@@ -126,20 +127,21 @@ class _SidebarState extends State<Sidebar> {
     }
 
     Widget header(String text, bool open, VoidCallback toggle, {VoidCallback? onAdd, String? addTip}) => Padding(
-          padding: const EdgeInsets.fromLTRB(12, 14, 8, 2),
+          padding: const EdgeInsets.fromLTRB(18, 18, 12, 4),
           child: Row(children: [
             GestureDetector(
               onTap: toggle,
               child: MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: Row(children: [
-                  Text(text, style: ts(size: 12, c: tk.sec, w: FontWeight.w600)),
-                  Icon(open ? Icons.expand_more : Icons.chevron_right, size: 14, color: tk.faint),
+                  Text(text, style: ts(size: 13, c: tk.sec, w: FontWeight.w600)),
+                  const SizedBox(width: 2),
+                  Icon(open ? Icons.expand_more : Icons.chevron_right, size: 16 * sc, color: tk.faint),
                 ]),
               ),
             ),
             const Spacer(),
-            if (onAdd != null) IconBtn(Icons.add, size: 15, box: 22, tooltip: addTip, onTap: onAdd),
+            if (onAdd != null) IconBtn(Icons.add, size: 18, box: 28, tooltip: addTip, onTap: onAdd),
           ]),
         );
 
@@ -176,13 +178,13 @@ class _SidebarState extends State<Sidebar> {
       color: tk.panel,
       child: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
+          padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
           child: Row(children: [
             Expanded(child: Btn('Quick add', icon: Icons.add, onTap: () => showQuickAdd(context, project: _ctxProject()), tooltip: 'Q')),
           ]),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
           child: Field(
             controller: searchCtl,
             focusNode: nav.searchFocus,
@@ -507,7 +509,7 @@ class _ListAreaState extends State<ListArea> {
   /// The group with its add-task box open.
   String? adding;
   final Set<String> closedGroups = {};
-  double gridSize = 250;
+  double gridSize = 300;
 
   String get key => widget.listKey;
   bool get isUpcoming => key == 'upcoming';
@@ -546,6 +548,7 @@ class _ListAreaState extends State<ListArea> {
         PageHeader(
           listTitle(key),
           _desc(total, overdue, pr),
+          maxWidth: v.layout == 'list' || key == 'completed' || key.startsWith('search:') ? cfg.listWidth : null,
           leading: pr != null && !pr.inbox ? Dot(recColor(pr.color), size: 11) : null,
           trailing: [
             if (key != 'completed' && !key.startsWith('search:'))
@@ -604,8 +607,17 @@ class _ListAreaState extends State<ListArea> {
                 ), labelWidth: 90),
                 FormRow('Direction', Seg<bool>(value: v.desc, items: const [(false, 'Ascending'), (true, 'Descending')], onChanged: (x) => save(() => v.desc = x)), labelWidth: 90),
                 FormRow('Completed', Switch(value: v.showDone, onChanged: (x) => save(() => v.showDone = x)), labelWidth: 90),
+                if (v.layout == 'list')
+                  FormRow('List width', Row(children: [
+                    Expanded(child: Slider(value: cfg.listWidth.clamp(600, 2400), min: 600, max: 2400, divisions: 36, onChanged: (x) {
+                      cfg.listWidth = x;
+                      set(() {});
+                      setState(() {});
+                    }, onChangeEnd: (_) => cfg.save())),
+                    SizedBox(width: 56, child: Text(cfg.listWidth >= 2400 ? 'Full' : '${cfg.listWidth.round()}', style: ts(tab: true))),
+                  ]), labelWidth: 90),
                 if (v.layout == 'grid')
-                  FormRow('Card size', Slider(value: gridSize, min: 200, max: 420, onChanged: (x) {
+                  FormRow('Card size', Slider(value: gridSize, min: 220, max: 520, onChanged: (x) {
                     set(() {});
                     setState(() => gridSize = x);
                   }), labelWidth: 90),
@@ -669,7 +681,7 @@ class _ListAreaState extends State<ListArea> {
       if (g.canAdd && key != 'completed') {
         items.add(adding == g.key
             ? Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                padding: const EdgeInsets.fromLTRB(0, 6, 0, 10),
                 child: TaskEditor(
                   project: g.project ?? info.project?.id ?? (key.startsWith('project:') ? key.substring(8) : null),
                   section: g.section,
@@ -700,7 +712,11 @@ class _ListAreaState extends State<ListArea> {
     if (key == 'today' && info.groups.every((g) => g.tasks.isEmpty)) {
       items.insert(0, Padding(padding: const EdgeInsets.all(30), child: EmptyState(icon: Icons.wb_sunny_outlined, text: 'Nothing due today.')));
     }
-    return ListView(padding: const EdgeInsets.only(bottom: 80), children: items);
+    // The list sits in the middle with margins either side (View → List width).
+    return LayoutBuilder(builder: (context, box) {
+      final pad = math.max(16.0, (box.maxWidth - cfg.listWidth) / 2);
+      return ListView(padding: EdgeInsets.fromLTRB(pad, 0, pad, 80), children: items);
+    });
   }
 
   Widget _groupHeader(Group g, bool closed, ListInfo info) {
@@ -709,15 +725,15 @@ class _ListAreaState extends State<ListArea> {
       onWillAcceptWithDetails: (_) => true,
       onAcceptWithDetails: (d) => dropInto(d.data, g, null),
       builder: (context, cand, _) => Container(
-        margin: const EdgeInsets.fromLTRB(10, 14, 10, 2),
-        padding: const EdgeInsets.only(bottom: 4),
+        margin: const EdgeInsets.fromLTRB(0, 20, 0, 2),
+        padding: const EdgeInsets.only(bottom: 6),
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: cand.isNotEmpty ? lk.acc : tk.line)),
         ),
         child: Row(children: [
           GestureDetector(
             onTap: () => setState(() => closed ? closedGroups.remove(g.key) : closedGroups.add(g.key)),
-            child: Icon(closed ? Icons.chevron_right : Icons.expand_more, size: 16, color: tk.faint),
+            child: Icon(closed ? Icons.chevron_right : Icons.expand_more, size: 16 * sc, color: tk.faint),
           ),
           const SizedBox(width: 4),
           if (g.color != null) ...[Dot(g.color!), const SizedBox(width: 6)],
@@ -794,11 +810,16 @@ class _ListAreaState extends State<ListArea> {
   Widget _board(ListInfo info, ViewPrefs v, List<String> visible) {
     final groups = info.groups.where((g) => g.title.isNotEmpty || g.tasks.isNotEmpty || info.groups.length == 1).toList();
     return LayoutBuilder(builder: (context, box) {
-      final perRow = (box.maxWidth / 280).floor().clamp(1, 8);
-      final w = (box.maxWidth - 24 - (perRow - 1) * 10) / perRow;
+      // As many columns side by side as fit at 300 px or more; with few columns
+      // each gets wider (up to 560 px), and the board sits in the middle.
+      const gap = 12.0;
+      final avail = box.maxWidth - 32;
+      final fit = ((avail + gap) / (300 * sc + gap)).floor().clamp(1, 12);
+      final perRow = groups.isEmpty ? 1 : (groups.length < fit ? groups.length : fit);
+      final w = ((avail - (perRow - 1) * gap) / perRow).clamp(260.0, 560.0 * sc);
       return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 60),
-        child: Wrap(spacing: 10, runSpacing: 14, children: [
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 60),
+        child: Wrap(spacing: gap, runSpacing: 16, alignment: WrapAlignment.center, children: [
           for (final g in groups)
             SizedBox(
               width: w,
@@ -817,13 +838,13 @@ class _ListAreaState extends State<ListArea> {
                       Expanded(child: Text(g.title.isEmpty ? (info.project == null ? 'Tasks' : '(No section)') : g.title, style: ts(w: FontWeight.w700, c: g.overdue ? tk.danger : tk.text), overflow: TextOverflow.ellipsis)),
                       Text('${g.tasks.length}', style: ts(c: tk.faint, size: 12, tab: true)),
                     ]),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     for (final t in g.tasks) ...[
                       Builder(builder: (_) {
                         visible.add(t.id);
                         return TaskCard(task: t, group: g, showProject: info.project == null);
                       }),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                     ],
                     if (g.canAdd)
                       adding == g.key
@@ -843,37 +864,44 @@ class _ListAreaState extends State<ListArea> {
   Widget _grid(ListInfo info, ViewPrefs v, List<String> visible) {
     // An empty "no section" heading is left out when there are sections.
     final groups = info.groups.where((g) => g.title.isNotEmpty || g.tasks.isNotEmpty || info.groups.length == 1).toList();
-    return ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 60), children: [
-      for (final g in groups) ...[
-        if (g.title.isNotEmpty || groups.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 8),
-            child: Row(children: [
-              if (g.color != null) ...[Dot(g.color!), const SizedBox(width: 6)],
-              Text(g.title.isEmpty ? '(No section)' : g.title, style: ts(w: FontWeight.w700, c: g.overdue ? tk.danger : tk.text)),
-              const SizedBox(width: 8),
-              Text('${g.tasks.length}', style: ts(c: tk.faint, size: 12)),
-            ]),
-          ),
-        Wrap(spacing: 10, runSpacing: 10, children: [
-          for (final t in g.tasks)
-            SizedBox(
-              width: gridSize,
-              child: Builder(builder: (_) {
-                visible.add(t.id);
-                return TaskCard(task: t, group: g, showProject: info.project == null, big: true);
-              }),
+    return LayoutBuilder(builder: (context, box) {
+      // Cards fill each row: as many as fit at the chosen size, then stretched to the full width.
+      const gap = 12.0;
+      final avail = box.maxWidth - 32;
+      final cols = ((avail + gap) / (gridSize * sc + gap)).floor().clamp(1, 20);
+      final w = (avail - (cols - 1) * gap) / cols;
+      return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 60), children: [
+        for (final g in groups) ...[
+          if (g.title.isNotEmpty || groups.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 14, bottom: 10),
+              child: Row(children: [
+                if (g.color != null) ...[Dot(g.color!), const SizedBox(width: 6)],
+                Text(g.title.isEmpty ? '(No section)' : g.title, style: ts(w: FontWeight.w700, c: g.overdue ? tk.danger : tk.text)),
+                const SizedBox(width: 8),
+                Text('${g.tasks.length}', style: ts(c: tk.faint, size: 12)),
+              ]),
             ),
-          if (g.canAdd)
-            SizedBox(
-              width: gridSize,
-              child: adding == g.key
-                  ? TaskEditor(project: g.project ?? info.project?.id, section: g.section, day: g.day, priority: g.priority, label: g.label, onClose: () => setState(() => adding = null))
-                  : _AddRow(onTap: () => setState(() => adding = g.key)),
-            ),
-        ]),
-      ],
-    ]);
+          Wrap(spacing: gap, runSpacing: gap, children: [
+            for (final t in g.tasks)
+              SizedBox(
+                width: w,
+                child: Builder(builder: (_) {
+                  visible.add(t.id);
+                  return TaskCard(task: t, group: g, showProject: info.project == null, big: true);
+                }),
+              ),
+            if (g.canAdd)
+              SizedBox(
+                width: adding == g.key ? avail : w,
+                child: adding == g.key
+                    ? TaskEditor(project: g.project ?? info.project?.id, section: g.section, day: g.day, priority: g.priority, label: g.label, onClose: () => setState(() => adding = null))
+                    : _AddRow(onTap: () => setState(() => adding = g.key)),
+              ),
+          ]),
+        ],
+      ]);
+    });
   }
 }
 
@@ -887,11 +915,13 @@ class _AddRow extends StatelessWidget {
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: Container(
-              height: lk.hRow + 6,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              height: lk.hRow + 12,
+              padding: const EdgeInsets.only(left: 4),
               child: Row(children: [
-                Icon(Icons.add, size: 16, color: h ? lk.acc : tk.faint),
-                const SizedBox(width: 8),
+                // Lined up with the tick circles above.
+                SizedBox(width: 22 * sc + 4),
+                SizedBox(width: 18 * sc, child: Icon(Icons.add, size: 18 * sc, color: h ? lk.acc : tk.faint)),
+                const SizedBox(width: 12),
                 Text('Add task', style: ts(c: h ? lk.acc : tk.faint)),
               ]),
             ),
@@ -962,8 +992,8 @@ class TaskRow extends StatelessWidget {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: Container(
-            margin: EdgeInsets.only(left: 10 + depth * 24.0, right: 10),
-            padding: const EdgeInsets.fromLTRB(4, 7, 8, 7),
+            margin: EdgeInsets.only(left: depth * 28.0 * sc),
+            padding: const EdgeInsets.fromLTRB(4, 9, 8, 9),
             decoration: BoxDecoration(
               color: ticked ? lk.tint(tk.ground, 0.17) : (selected ? lk.tint(tk.ground, 0.12) : (h ? tk.panel : null)),
               borderRadius: BorderRadius.circular(lk.rControl),
@@ -971,27 +1001,29 @@ class TaskRow extends StatelessWidget {
             ),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(
-                width: 16,
+                width: 18 * sc,
+                height: 18 * sc,
                 child: nestedView && kids.isNotEmpty
                     ? GestureDetector(
                         onTap: () => st.update(t, {'collapsed': !t.collapsed}),
-                        child: Padding(padding: const EdgeInsets.only(top: 1), child: Icon(t.collapsed ? Icons.chevron_right : Icons.expand_more, size: 16, color: tk.faint)),
+                        child: Icon(t.collapsed ? Icons.chevron_right : Icons.expand_more, size: 18 * sc, color: tk.faint),
                       )
-                    : (h ? Icon(Icons.drag_indicator, size: 14, color: tk.faint) : null),
+                    : (h ? Icon(Icons.drag_indicator, size: 15 * sc, color: tk.faint) : null),
               ),
-              const SizedBox(width: 2),
-              Padding(padding: const EdgeInsets.only(top: 1), child: TickCircle(done: t.done, priority: t.priority, onTap: () => toggleDone(t), recurring: t.due?.recurring ?? false)),
-              const SizedBox(width: 10),
-              Expanded(child: TaskSummary(task: t, showProject: showProject, kids: kids, showParent: !nestedView)),
+              const SizedBox(width: 4),
+              TickCircle(done: t.done, priority: t.priority, size: 18, onTap: () => toggleDone(t), recurring: t.due?.recurring ?? false),
+              const SizedBox(width: 12),
+              // The title's first line sits level with the tick circle.
+              Expanded(child: Padding(padding: EdgeInsets.only(top: sc), child: TaskSummary(task: t, showProject: showProject, kids: kids, showParent: !nestedView))),
               if (h) ...[
                 const SizedBox(width: 6),
                 Builder(
-                  builder: (b) => IconBtn(Icons.calendar_today_outlined, size: 15, box: 24, tooltip: 'Date', onTap: () async {
+                  builder: (b) => IconBtn(Icons.calendar_today_outlined, size: 16, box: 26, tooltip: 'Date', onTap: () async {
                     final r = await pickDue(b, t.due);
                     if (r != null) st.update(t, {'due': r.due?.toJson()});
                   }),
                 ),
-                Builder(builder: (b) => IconBtn(Icons.more_horiz, size: 15, box: 24, tooltip: 'More', onTap: () => taskMenu(b, t))),
+                Builder(builder: (b) => IconBtn(Icons.more_horiz, size: 16, box: 26, tooltip: 'More', onTap: () => taskMenu(b, t))),
               ],
             ]),
           ),
@@ -1003,7 +1035,7 @@ class TaskRow extends StatelessWidget {
       onWillAcceptWithDetails: (d) => !d.data.contains(t.id),
       onAcceptWithDetails: (d) => dropInto(d.data, group ?? Group('x', ''), t),
       builder: (context, cand, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (cand.isNotEmpty) Container(height: 2, margin: EdgeInsets.only(left: 10 + depth * 24.0, right: 10), color: lk.acc),
+        if (cand.isNotEmpty) Container(height: 2, margin: EdgeInsets.only(left: depth * 28.0 * sc), color: lk.acc),
         Draggable<List<String>>(
           data: ids,
           dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -1024,11 +1056,13 @@ class TaskRow extends StatelessWidget {
 }
 
 /// The title and the small line under it (date, labels, project…).
+/// [compact] (cards): the project goes on the small line, so the title keeps the width.
 class TaskSummary extends StatelessWidget {
-  const TaskSummary({super.key, required this.task, this.showProject = true, this.kids, this.maxLines = 3, this.showParent = true});
+  const TaskSummary({super.key, required this.task, this.showProject = true, this.kids, this.maxLines = 3, this.showParent = true, this.compact = false});
   final Task task;
   final bool showProject;
   final bool showParent;
+  final bool compact;
   final List<Task>? kids;
   final int maxLines;
 
@@ -1040,50 +1074,56 @@ class TaskSummary extends StatelessWidget {
     final comments = st.commentsOf(task: t.id).length;
     final rems = st.remindersOf(t.id).length;
     final parent = st.task(t.parent);
-    final meta = <Widget>[
-      if (d != null)
-        _meta(d.recurring ? Icons.repeat : Icons.calendar_today, dueText(d), dueColor(d)),
-      if (t.deadline != null) _meta(Icons.flag_circle_outlined, dayLabel(t.deadline!), t.deadline!.isBefore(Day.today()) ? tk.danger : tk.sec),
-      if (t.duration != null) _meta(Icons.timelapse, durationLabel(t.duration!), tk.faint),
-      if (ks.isNotEmpty) _meta(Icons.account_tree_outlined, '${ks.where((k) => k.done).length}/${ks.length}', tk.faint),
-      if (comments > 0) _meta(Icons.chat_bubble_outline, '$comments', tk.faint),
-      if (rems > 0) _meta(Icons.notifications_none, '', tk.faint),
-      if (t.location != null) _meta(Icons.place_outlined, '', tk.faint),
-      for (final l in t.labels) _meta(Icons.label_outline, l, recColor(st.labelNamed(l)?.color ?? '#808080')),
-      if (parent != null && showParent) _meta(Icons.subdirectory_arrow_right, parent.title, tk.faint),
-    ];
     final proj = st.project(t.project);
     final sec = st.section(t.section);
+    final place = proj == null ? null : [proj.inbox ? 'Inbox' : proj.name, if (sec != null) sec.name].join(' / ');
+    final meta = <Widget>[
+      if (d != null) metaItem(d.recurring ? Icons.repeat : Icons.calendar_today, dueText(d), dueColor(d)),
+      if (t.deadline != null) metaItem(Icons.flag_circle_outlined, dayLabel(t.deadline!), t.deadline!.isBefore(Day.today()) ? tk.danger : tk.sec),
+      if (t.duration != null) metaItem(Icons.timelapse, durationLabel(t.duration!), tk.faint),
+      if (ks.isNotEmpty) metaItem(Icons.account_tree_outlined, '${ks.where((k) => k.done).length}/${ks.length}', tk.faint),
+      if (comments > 0) metaItem(Icons.chat_bubble_outline, '$comments', tk.faint),
+      if (rems > 0) metaItem(Icons.notifications_none, '', tk.faint),
+      if (t.location != null) metaItem(Icons.place_outlined, '', tk.faint),
+      for (final l in t.labels) metaItem(Icons.label_outline, l, recColor(st.labelNamed(l)?.color ?? '#808080')),
+      if (parent != null && showParent) metaItem(Icons.subdirectory_arrow_right, plainMarkdown(parent.title), tk.faint),
+      if (compact && showProject && place != null) _place(proj!, place),
+    ];
+    final title = Text.rich(
+      markdownSpan(t.title, ts(c: t.done ? tk.faint : tk.text).copyWith(decoration: t.done ? TextDecoration.lineThrough : null, decorationColor: tk.faint), links: false),
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+    );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: Text.rich(
-            markdownSpan(t.title, ts(c: t.done ? tk.faint : tk.text).copyWith(decoration: t.done ? TextDecoration.lineThrough : null, decorationColor: tk.faint), links: false),
-            maxLines: maxLines,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (showProject && proj != null) ...[
-          const SizedBox(width: 8),
-          Text([proj.inbox ? 'Inbox' : proj.name, if (sec != null) sec.name].join(' / '), style: ts(size: 12, c: tk.faint)),
-          const SizedBox(width: 4),
-          proj.inbox ? Icon(Icons.inbox_outlined, size: 12, color: tk.faint) : Dot(recColor(proj.color), size: 7),
-        ],
-      ]),
+      if (compact || !showProject || place == null)
+        title
+      else
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 3, child: title),
+          const SizedBox(width: 12),
+          Flexible(flex: 2, child: Align(alignment: Alignment.topRight, child: _place(proj!, place))),
+        ]),
       if (t.notes.isNotEmpty)
         Padding(
-          padding: const EdgeInsets.only(top: 2),
+          padding: const EdgeInsets.only(top: 3),
           child: Text(plainMarkdown(t.notes.split('\n').first), style: ts(size: 12, c: tk.faint), maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
-      if (meta.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Wrap(spacing: 10, runSpacing: 2, children: meta)),
+      if (meta.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5), child: Wrap(spacing: 12, runSpacing: 4, children: meta)),
     ]);
   }
 
-  Widget _meta(IconData icon, String text, Color c) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 12, color: c),
-        if (text.isNotEmpty) ...[const SizedBox(width: 3), Text(text, style: ts(size: 12, c: c))],
+  Widget _place(Project proj, String place) => Row(mainAxisSize: MainAxisSize.min, children: [
+        proj.inbox ? Icon(Icons.inbox_outlined, size: 12 * sc, color: tk.faint) : Dot(recColor(proj.color), size: 7 * sc),
+        const SizedBox(width: 5),
+        Flexible(child: Text(place, style: ts(size: 12, c: tk.faint), maxLines: 1, overflow: TextOverflow.ellipsis)),
       ]);
 }
+
+/// A small icon and text under a task's title.
+Widget metaItem(IconData icon, String text, Color c) => Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 12.5 * sc, color: c),
+      if (text.isNotEmpty) ...[const SizedBox(width: 4), Text(text, style: ts(size: 12, c: c))],
+    ]);
 
 /// A task as a card (board and grid).
 class TaskCard extends StatelessWidget {
@@ -1109,17 +1149,16 @@ class TaskCard extends StatelessWidget {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: Container(
-            padding: const EdgeInsets.all(10),
-            constraints: BoxConstraints(minHeight: big ? 90 : 0),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: ticked ? lk.tint(tk.raised, 0.17) : (sel ? lk.tint(tk.raised, 0.12) : (h ? tk.raised2 : tk.raised)),
               borderRadius: BorderRadius.circular(lk.rPanel),
               border: Border.all(color: sel ? lk.outline : tk.line, width: sel ? lk.outlineWidth : 1),
             ),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              TickCircle(done: t.done, priority: t.priority, onTap: () => toggleDone(t), size: 17),
-              const SizedBox(width: 8),
-              Expanded(child: TaskSummary(task: t, showProject: showProject, maxLines: big ? 4 : 3)),
+              TickCircle(done: t.done, priority: t.priority, onTap: () => toggleDone(t), size: 18),
+              const SizedBox(width: 10),
+              Expanded(child: Padding(padding: EdgeInsets.only(top: sc), child: TaskSummary(task: t, showProject: showProject, maxLines: big ? 4 : 3, compact: true))),
             ]),
           ),
         ),
@@ -1353,9 +1392,9 @@ class _UpcomingViewState extends State<UpcomingView> {
       items.add(_dayHeader(fullDayLabel(d), dayLabel(d), list.length, g: g));
       for (final c in payments.where((c) => c.day == d)) {
         items.add(Padding(
-          padding: const EdgeInsets.fromLTRB(40, 2, 14, 2),
+          padding: EdgeInsets.fromLTRB(26 * sc + 4, 6, 8, 6),
           child: Row(children: [
-            Icon(Icons.receipt_long_outlined, size: 14, color: tk.sec),
+            SizedBox(width: 18 * sc, child: Icon(Icons.receipt_long_outlined, size: 16 * sc, color: tk.sec)),
             const SizedBox(width: 8),
             Expanded(child: Text(c.label, style: ts(c: tk.sec))),
           ]),
@@ -1366,14 +1405,14 @@ class _UpcomingViewState extends State<UpcomingView> {
         items.add(TaskRow(task: t, group: g));
       }
       items.add(adding == 'd$d'
-          ? Padding(padding: const EdgeInsets.fromLTRB(14, 4, 14, 8), child: TaskEditor(day: d, onClose: () => setState(() => adding = null)))
+          ? Padding(padding: const EdgeInsets.fromLTRB(0, 6, 0, 10), child: TaskEditor(day: d, onClose: () => setState(() => adding = null)))
           : _AddRow(onTap: () => setState(() => adding = 'd$d')));
     }
     Nav.I.visibleTasks = visible;
     return Container(
       color: tk.ground,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        PageHeader('Upcoming', 'The next $days days${overdue.isEmpty ? '' : ' · ${overdue.length} overdue'}', trailing: [
+        PageHeader('Upcoming', 'The next $days days${overdue.isEmpty ? '' : ' · ${overdue.length} overdue'}', maxWidth: cfg.listWidth, trailing: [
           Btn('Today', dense: false, onTap: () => setState(() => start = today)),
           const SizedBox(width: 4),
           IconBtn(Icons.chevron_left, tooltip: 'Previous week', onTap: () => setState(() => start = start.add(-7).isBefore(today) ? today : start.add(-7))),
@@ -1383,8 +1422,8 @@ class _UpcomingViewState extends State<UpcomingView> {
         ]),
         if (Nav.I.ticked.isNotEmpty) BulkBar(ids: Nav.I.ticked.toList()),
         // The week strip: click a day to jump to it; drop a task on it to move it there.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: cfg.listWidth + 32), child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Row(children: [
             for (var i = 0; i < 7; i++)
               Expanded(
@@ -1417,8 +1456,13 @@ class _UpcomingViewState extends State<UpcomingView> {
                 }),
               ),
           ]),
+        ))),
+        Expanded(
+          child: LayoutBuilder(builder: (context, box) {
+            final pad = math.max(16.0, (box.maxWidth - cfg.listWidth) / 2);
+            return ListView(controller: scroll, padding: EdgeInsets.fromLTRB(pad, 0, pad, 80), children: items);
+          }),
         ),
-        Expanded(child: ListView(controller: scroll, padding: const EdgeInsets.only(bottom: 80), children: items)),
       ]),
     );
   }
@@ -1426,8 +1470,8 @@ class _UpcomingViewState extends State<UpcomingView> {
   Widget _dayHeader(String title, String? sub, int n, {bool overdue = false, required Group g}) => DragTarget<List<String>>(
         onAcceptWithDetails: (d) => dropInto(d.data, g, null),
         builder: (context, cand, _) => Container(
-          margin: const EdgeInsets.fromLTRB(10, 14, 10, 2),
-          padding: const EdgeInsets.only(bottom: 4),
+          margin: const EdgeInsets.fromLTRB(0, 20, 0, 2),
+          padding: const EdgeInsets.only(bottom: 6),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: cand.isNotEmpty ? lk.acc : tk.line))),
           child: Row(children: [
             Text(title, style: ts(w: FontWeight.w700, c: overdue ? tk.danger : tk.text)),

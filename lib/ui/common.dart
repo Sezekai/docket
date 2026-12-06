@@ -181,7 +181,7 @@ class MenuRow extends StatelessWidget {
               color: selected ? lk.tint(tk.panel, 0.12) : (h && onTap != null ? tk.raised2 : null),
               child: Row(
                 children: [
-                  if (icon != null) ...[Icon(icon, size: 16, color: iconColor ?? color ?? tk.sec), const SizedBox(width: 10)],
+                  if (icon != null) ...[Icon(icon, size: 16 * sc, color: iconColor ?? color ?? tk.sec), const SizedBox(width: 10)],
                   Expanded(child: Text(label, style: ts(c: color ?? tk.text), overflow: TextOverflow.ellipsis)),
                   ?trailing,
                 ],
@@ -356,6 +356,8 @@ class TickCircle extends StatelessWidget {
   final bool recurring;
   @override
   Widget build(BuildContext context) {
+    // Written for 13 px text; grows with the text size.
+    final size = this.size * sc;
     final c = priColor(priority);
     return Hoverable(
       builder: (h) => GestureDetector(
@@ -382,16 +384,24 @@ class TickCircle extends StatelessWidget {
 
 /// Bold title + one-line description, as at the top of each screen.
 class PageHeader extends StatelessWidget {
-  const PageHeader(this.title, this.desc, {super.key, this.leading, this.trailing});
+  const PageHeader(this.title, this.desc, {super.key, this.leading, this.trailing, this.maxWidth});
+
+  /// Lines the header up with a centred list below it.
+  final double? maxWidth;
   final String title;
   final String desc;
   final Widget? leading;
   final List<Widget>? trailing;
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+  Widget build(BuildContext context) {
+    if (maxWidth == null) return _build(context);
+    return Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth! + 32), child: _build(context)));
+  }
+
+  Widget _build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final head = Row(children: [
           if (leading != null) ...[leading!, const SizedBox(width: 8)],
-          Flexible(flex: 0, child: Text(title, style: ts(size: lk.fontSize + 2, w: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
+          Flexible(flex: 0, child: Text(title, style: ts(size: 15, w: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
           const SizedBox(width: 10),
           Expanded(child: Text(desc, style: ts(c: tk.faint), maxLines: 1, overflow: TextOverflow.ellipsis)),
         ]);
@@ -401,7 +411,7 @@ class PageHeader extends StatelessWidget {
         // Narrow: the buttons go on their own line under the title rather than squeezing it.
         final narrow = box.maxWidth < 780 && trailing != null && trailing!.length > 2;
         return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          padding: EdgeInsets.fromLTRB(maxWidth == null ? 12 : 16, 10, maxWidth == null ? 12 : 16, 8),
           child: narrow
               ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   head,

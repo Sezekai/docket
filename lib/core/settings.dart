@@ -67,8 +67,11 @@ class Settings extends ChangeNotifier {
   String todoistToken = '';
 
   /// Layout memory.
-  double sidebarWidth = 250;
+  double sidebarWidth = 300;
   double detailWidth = 400;
+
+  /// The widest the task list gets before it sits centred with margins.
+  double listWidth = 1000;
   bool railHidden = false;
   bool sidebarHidden = false;
   Map<String, Object?> windowState = {};
@@ -104,7 +107,10 @@ class Settings extends ChangeNotifier {
       upcomingDays = (m['upcomingDays'] as num?)?.toInt() ?? upcomingDays;
       currency = m['currency'] as String? ?? currency;
       todoistToken = m['todoistToken'] as String? ?? '';
-      sidebarWidth = ((m['sidebarWidth'] as num?)?.toDouble() ?? sidebarWidth).clamp(200, 420);
+      sidebarWidth = ((m['sidebarWidth'] as num?)?.toDouble() ?? sidebarWidth).clamp(240, 480);
+      // The old default was narrower; it moves to the new one.
+      if (sidebarWidth == 250) sidebarWidth = 300;
+      listWidth = ((m['listWidth'] as num?)?.toDouble() ?? listWidth).clamp(600, 4000);
       detailWidth = ((m['detailWidth'] as num?)?.toDouble() ?? detailWidth).clamp(320, 720);
       railHidden = m['railHidden'] as bool? ?? false;
       sidebarHidden = m['sidebarHidden'] as bool? ?? false;
@@ -143,6 +149,7 @@ class Settings extends ChangeNotifier {
           'currency': currency,
           'todoistToken': todoistToken,
           'sidebarWidth': sidebarWidth,
+          'listWidth': listWidth,
           'detailWidth': detailWidth,
           'railHidden': railHidden,
           'sidebarHidden': sidebarHidden,
@@ -175,7 +182,8 @@ class Settings extends ChangeNotifier {
     vacation = false;
     upcomingDays = 60;
     currency = 'GBP';
-    sidebarWidth = 250;
+    sidebarWidth = 300;
+    listWidth = 1000;
     detailWidth = 400;
     railHidden = false;
     sidebarHidden = false;

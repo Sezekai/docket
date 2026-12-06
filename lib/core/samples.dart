@@ -14,6 +14,8 @@ void addSamples(Store s, {DateTime? now}) {
     s.create(T.section, {'name': 'Bills', 'project': home, 'order': 1.0});
     s.create(T.section, {'name': 'Garden', 'project': home, 'order': 2.0});
     s.create(T.section, {'name': 'To do', 'project': work, 'order': 1.0});
+    final lists = s.create(T.project, {'name': 'Errands and Other Long Lists', 'color': '#14aaf5', 'order': 5.0});
+    s.create(T.section, {'name': 'PC Stuff', 'project': lists, 'order': 1.0});
     s.create(T.section, {'name': 'Doing', 'project': work, 'order': 2.0});
     s.create(T.section, {'name': 'Done', 'project': work, 'order': 3.0});
     s.create(T.label, {'name': 'errands', 'color': '#299438', 'order': 1.0});
@@ -35,6 +37,9 @@ void addSamples(Store s, {DateTime? now}) {
       'Read **Atomic Habits** chapter 3 every day at 9pm',
       'Take the bins out every tue',
       'Clear the gutters yesterday #Home /Garden',
+      'Make a backup of the PC to the external drive using the guide every 3 months starting 24 apr 2024 #Errands and Other Long Lists /PC Stuff @errands',
+      'Check whether the parcel tracking has reached the depot and chase it up if not 14 oct 2024 #Errands and Other Long Lists /PC Stuff p3',
+      'Tell the garage about the noise from the front left wheel yesterday #Errands and Other Long Lists p2 @waiting',
     ];
     for (final l in lines) {
       saveQuickAdd(parseQuickAdd(l, s, now: n), s);

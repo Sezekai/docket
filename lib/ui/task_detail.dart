@@ -129,7 +129,7 @@ class _TaskDetailState extends State<TaskDetail> {
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tk.line))),
             child: Row(children: [
-              Icon(pr?.inbox ?? true ? Icons.inbox_outlined : Icons.tag, size: 15, color: pr == null ? tk.sec : recColor(pr.color)),
+              Icon(pr?.inbox ?? true ? Icons.inbox_outlined : Icons.tag, size: 15 * sc, color: pr == null ? tk.sec : recColor(pr.color)),
               const SizedBox(width: 6),
               Flexible(
                 child: GestureDetector(
@@ -184,7 +184,7 @@ class _TaskDetailState extends State<TaskDetail> {
                       focusNode: titleFocus,
                       readOnly: readOnly,
                       maxLines: null,
-                      style: ts(size: lk.fontSize + 4, w: FontWeight.w700, c: x.done ? tk.sec : tk.text).copyWith(
+                      style: ts(size: 17, w: FontWeight.w700, c: x.done ? tk.sec : tk.text).copyWith(
                         decoration: x.done ? TextDecoration.lineThrough : null,
                         decorationColor: tk.faint,
                       ),
@@ -249,9 +249,9 @@ class _TaskDetailState extends State<TaskDetail> {
   Widget _prop(String label, IconData icon, Widget value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(children: [
-          Icon(icon, size: 15, color: tk.faint),
+          Icon(icon, size: 15 * sc, color: tk.faint),
           const SizedBox(width: 8),
-          SizedBox(width: 92, child: Text(label, style: ts(c: tk.sec, size: 12))),
+          SizedBox(width: 100 * sc, child: Text(label, style: ts(c: tk.sec, size: 12))),
           Expanded(child: Align(alignment: Alignment.centerLeft, child: value)),
         ]),
       );
@@ -268,7 +268,7 @@ class _TaskDetailState extends State<TaskDetail> {
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Flexible(child: Text(text, style: ts(c: color ?? tk.text), overflow: TextOverflow.ellipsis)),
                   if (onClear != null && h)
-                    GestureDetector(onTap: onClear, child: Padding(padding: const EdgeInsets.only(left: 6), child: Icon(Icons.close, size: 13, color: tk.sec))),
+                    GestureDetector(onTap: onClear, child: Padding(padding: const EdgeInsets.only(left: 6), child: Icon(Icons.close, size: 13 * sc, color: tk.sec))),
                 ]),
               ),
             ),
@@ -424,7 +424,7 @@ class _TaskDetailState extends State<TaskDetail> {
                   child: Text.rich(markdownSpan(k.title, ts(c: k.done ? tk.faint : tk.text).copyWith(decoration: k.done ? TextDecoration.lineThrough : null))),
                 ),
                 if (k.due != null) Text(dueText(k.due!), style: ts(size: 12, c: dueColor(k.due!))),
-                if (st.childrenOf(k.id).isNotEmpty) ...[const SizedBox(width: 6), Icon(Icons.account_tree_outlined, size: 13, color: tk.faint)],
+                if (st.childrenOf(k.id).isNotEmpty) ...[const SizedBox(width: 6), Icon(Icons.account_tree_outlined, size: 13 * sc, color: tk.faint)],
               ]),
             ),
           ),
@@ -500,7 +500,7 @@ class _TaskDetailState extends State<TaskDetail> {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Row(children: [
-            Icon(Icons.check_circle, size: 15, color: tk.ok),
+            Icon(Icons.check_circle, size: 15 * sc, color: tk.ok),
             const SizedBox(width: 8),
             Expanded(child: Text(fullWhen(o.ts), style: ts(tab: true))),
             if (Day.tryParse(o.extra['occurrence'] as String?) case final occ?)
@@ -526,7 +526,7 @@ class _TaskDetailState extends State<TaskDetail> {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(opIcon(o).$1, size: 15, color: opIcon(o).$2),
+            Icon(opIcon(o).$1, size: 15 * sc, color: opIcon(o).$2),
             const SizedBox(width: 8),
             Expanded(
               child: Text.rich(TextSpan(children: [

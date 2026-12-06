@@ -132,19 +132,19 @@ class _TaskEditorState extends State<TaskEditor> {
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: Container(
-              height: 26,
-              padding: EdgeInsets.only(left: 8, right: onClear == null ? 8 : 2),
+              height: 28 * sc,
+              padding: EdgeInsets.only(left: 9, right: onClear == null ? 10 : 4),
               decoration: BoxDecoration(
                 color: h ? tk.raised2 : (set ? lk.tint(tk.raised, 0.12) : tk.raised),
                 borderRadius: BorderRadius.circular(lk.rControl),
                 border: Border.all(color: set ? (color ?? lk.acc).withValues(alpha: 0.5) : tk.line),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, size: 14, color: color ?? (set ? lk.acc : tk.sec)),
-                const SizedBox(width: 5),
+                Icon(icon, size: 15 * sc, color: color ?? (set ? lk.acc : tk.sec)),
+                const SizedBox(width: 6),
                 Text(label, style: ts(size: 12, c: set ? (color ?? tk.text) : tk.sec, w: FontWeight.w600)),
                 if (onClear != null)
-                  GestureDetector(onTap: onClear, child: Padding(padding: const EdgeInsets.only(left: 2), child: Icon(Icons.close, size: 13, color: tk.sec))),
+                  GestureDetector(onTap: onClear, child: Padding(padding: const EdgeInsets.only(left: 4), child: Icon(Icons.close, size: 14 * sc, color: tk.sec))),
               ]),
             ),
           ),
@@ -173,25 +173,28 @@ class _TaskEditorState extends State<TaskEditor> {
             controller: title,
             focusNode: focus,
             autofocus: true,
-            style: ts(size: lk.fontSize + 1, w: FontWeight.w600),
+            style: ts(size: 15, w: FontWeight.w600),
             cursorColor: lk.acc,
             decoration: InputDecoration(
               isDense: true,
               border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(vertical: 4),
               hintText: 'Task name: "Pay rent every 1st #Home @bills p1"',
-              hintStyle: ts(size: lk.fontSize + 1, c: tk.faint),
+              hintStyle: ts(size: 15, c: tk.faint),
             ),
           ),
         ),
+        // Clear space between the name and the description.
+        const SizedBox(height: 10),
         TextField(
           controller: notes,
           minLines: 1,
           maxLines: 5,
           style: ts(c: tk.sec),
           cursorColor: lk.acc,
-          decoration: InputDecoration(isDense: true, border: InputBorder.none, hintText: 'Description', hintStyle: ts(c: tk.faint)),
+          decoration: InputDecoration(isDense: true, border: InputBorder.none, contentPadding: const EdgeInsets.symmetric(vertical: 2), hintText: 'Description', hintStyle: ts(c: tk.faint)),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 14),
         Wrap(spacing: 6, runSpacing: 6, children: [
           _chip(
             d == null ? 'Date' : '${dueText(d)}${d.recurring ? ' ↻' : ''}',
@@ -262,7 +265,7 @@ class _TaskEditorState extends State<TaskEditor> {
       ],
     );
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
         color: tk.panel,
         borderRadius: BorderRadius.circular(lk.rPanel),
@@ -289,7 +292,7 @@ Future<void> showQuickAdd(BuildContext context, {String? project, String? sectio
       child: Material(
         color: Colors.transparent,
         child: SizedBox(
-          width: 620,
+          width: 640 * sc,
           child: TaskEditor(
             dialog: true,
             project: project,

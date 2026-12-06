@@ -259,8 +259,9 @@ class Look extends ChangeNotifier {
   double get fontSize => cur.fontSize;
   double get rControl => cur.rControl;
   double get rPanel => cur.rPanel;
-  double get hControl => cur.hControl;
-  double get hRow => cur.hRow;
+  /// Control and row heights grow with the text size, so bigger text never looks cramped.
+  double get hControl => cur.hControl * cur.fontSize / 13;
+  double get hRow => cur.hRow * cur.fontSize / 13;
   String get buttons => cur.buttons;
   double get outlineWidth => cur.outlineWidth;
   Color get outline => cur.outlineColour.isEmpty ? acc : hexColor(cur.outlineColour);

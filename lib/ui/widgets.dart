@@ -10,8 +10,12 @@ import 'look.dart';
 Tokens get tk => Look.I.t;
 Look get lk => Look.I;
 
+/// How much bigger than the standard 13 px the text is set (Appearance → Text size).
+/// Every size below is written for 13 px and grows with it, the smallest text too.
+double get sc => lk.fontSize / 13;
+
 TextStyle ts({double? size, FontWeight? w, Color? c, bool mono = false, bool tab = false}) => TextStyle(
-  fontSize: size ?? lk.fontSize,
+  fontSize: size == null ? lk.fontSize : size * sc,
   fontWeight: w,
   color: c ?? tk.text,
   fontFamily: mono ? 'JetBrains Mono' : lk.family,
@@ -91,7 +95,7 @@ class _BtnState extends State<Btn> {
         mainAxisSize: widget.big ? MainAxisSize.max : MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          if (widget.icon != null) Icon(widget.icon, size: widget.big ? 24 : 16, color: fg),
+          if (widget.icon != null) Icon(widget.icon, size: (widget.big ? 24 : 16) * sc, color: fg),
           if (widget.icon != null && widget.label.isNotEmpty) SizedBox(width: widget.big ? 10 : 6),
           if (widget.label.isNotEmpty && widget.big)
             Flexible(
@@ -137,13 +141,14 @@ class IconBtn extends StatelessWidget {
           child: MouseRegion(
             cursor: onTap == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
             child: Container(
-              width: box ?? lk.hControl,
-              height: box ?? lk.hControl,
+              // Sizes are for 13 px text and grow with it.
+              width: box == null ? lk.hControl : box! * sc,
+              height: box == null ? lk.hControl : box! * sc,
               decoration: BoxDecoration(
                 color: active ? lk.tint(tk.raised, 0.2) : (h ? tk.raised2 : null),
                 borderRadius: BorderRadius.circular(lk.rControl),
               ),
-              child: Icon(icon, size: size, color: color ?? (active ? lk.acc : tk.sec)),
+              child: Icon(icon, size: size * sc, color: color ?? (active ? lk.acc : tk.sec)),
             ),
           ),
         ),
@@ -192,7 +197,7 @@ class Seg<T> extends StatelessWidget {
   final List<(T, String)> items;
   final ValueChanged<T> onChanged;
 
-  TextStyle _style(bool on) => ts(w: FontWeight.w600, c: on ? tk.text : tk.sec, size: lk.fontSize - 1);
+  TextStyle _style(bool on) => ts(w: FontWeight.w600, c: on ? tk.text : tk.sec, size: 12);
 
   @override
   Widget build(BuildContext context) {
@@ -286,7 +291,7 @@ class Drop<T> extends StatelessWidget {
         child: Row(
           mainAxisSize: width == null ? MainAxisSize.min : MainAxisSize.max,
           children: [
-            if (icon != null) ...[Icon(icon, size: 15, color: tk.sec), const SizedBox(width: 6)],
+            if (icon != null) ...[Icon(icon, size: 15 * sc, color: tk.sec), const SizedBox(width: 6)],
             Flexible(
               child: Text.rich(
                 TextSpan(children: [if (prefix != null) TextSpan(text: prefix, style: ts(c: tk.sec)), TextSpan(text: label)]),
@@ -295,7 +300,7 @@ class Drop<T> extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            Icon(Icons.expand_more, size: 14, color: tk.sec),
+            Icon(Icons.expand_more, size: 14 * sc, color: tk.sec),
           ],
         ),
       ),
@@ -352,7 +357,7 @@ class Field extends StatelessWidget {
           hintText: hint,
           hintStyle: ts(c: tk.faint),
           // Without an icon, an empty spacer keeps the box its full height.
-          prefixIcon: icon == null ? const SizedBox(width: 10) : Icon(icon, size: 16, color: tk.faint),
+          prefixIcon: icon == null ? const SizedBox(width: 10) : Icon(icon, size: 16 * sc, color: tk.faint),
           prefixIconConstraints: BoxConstraints(minWidth: icon == null ? 10 : 32, minHeight: lk.hControl + 6),
           suffixIcon: onClear == null || controller == null
               ? null
@@ -367,7 +372,7 @@ class Field extends StatelessWidget {
                               controller!.clear();
                               onClear!();
                             },
-                            child: Tooltip(message: 'Clear', child: Icon(Icons.close, size: 16, color: tk.sec)),
+                            child: Tooltip(message: 'Clear', child: Icon(Icons.close, size: 16 * sc, color: tk.sec)),
                           ),
                         ),
                 ),
@@ -593,8 +598,45 @@ class DocketLogo extends StatelessWidget {
   const DocketLogo({super.key, this.size = 20});
   final double size;
   @override
-  Widget build(BuildContext context) =>
-      Image.asset('assets/icon.png', width: size, height: size, filterQuality: FilterQuality.medium);
+  Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: LogoPainter(lk.accent));
+}
+
+/// The logo, drawn in the current accent: a rounded square in the accent,
+/// a dark docket on it, a heading line and a tick.
+class LogoPainter extends CustomPainter {
+  LogoPainter(this.accent);
+  final List<Color> accent;
+
+  static void paintLogo(Canvas c, double s, List<Color> accent) {
+    final cols = accent.length == 1 ? [accent.first, accent.first] : accent;
+    final rect = Rect.fromLTWH(0, 0, s, s);
+    c.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(s * 0.225)),
+        Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: cols).createShader(rect));
+    final paper = Rect.fromLTRB(s * 0.205, s * 0.156, s * 0.795, s * 0.844);
+    c.drawRRect(RRect.fromRectAndRadius(paper, Radius.circular(s * 0.078)), Paint()..color = const Color(0xFF0B0C0F));
+    // The tear line.
+    final dash = Paint()..color = const Color(0xFF40444C);
+    for (var x = s * 0.274; x < s * 0.74; x += s * 0.07) {
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, s * 0.392, s * 0.039, s * 0.016), Radius.circular(s * 0.008)), dash);
+    }
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(s * 0.313, s * 0.256, s * 0.688, s * 0.299), Radius.circular(s * 0.022)), Paint()..color = cols.last);
+    final tick = Path()
+      ..moveTo(s * 0.342, s * 0.625)
+      ..lineTo(s * 0.459, s * 0.74)
+      ..lineTo(s * 0.684, s * 0.488);
+    c.drawPath(tick, Paint()
+      ..color = cols.first
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * 0.076
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) => paintLogo(canvas, size.width, accent);
+
+  @override
+  bool shouldRepaint(LogoPainter old) => old.accent.map((c) => c.toARGB32()).join() != accent.map((c) => c.toARGB32()).join();
 }
 
 class PanelBox extends StatelessWidget {
@@ -643,18 +685,18 @@ class Pill extends StatelessWidget {
               if (negative)
                 Text(
                   'not ',
-                  style: ts(size: lk.fontSize - 1, c: tk.danger, w: FontWeight.w600),
+                  style: ts(size: 12, c: tk.danger, w: FontWeight.w600),
                 ),
               Text(
                 label,
-                style: ts(size: lk.fontSize - 1, c: active ? tk.text : tk.sec, w: FontWeight.w600),
+                style: ts(size: 12, c: active ? tk.text : tk.sec, w: FontWeight.w600),
               ),
               if (onClose != null)
                 GestureDetector(
                   onTap: onClose,
                   child: Padding(
                     padding: const EdgeInsets.only(left: 4),
-                    child: Icon(Icons.close, size: 13, color: tk.sec),
+                    child: Icon(Icons.close, size: 13 * sc, color: tk.sec),
                   ),
                 ),
             ],
@@ -686,12 +728,12 @@ class TagChip extends StatelessWidget {
         children: [
           Text(
             name,
-            style: ts(size: lk.fontSize - 2, c: color, w: FontWeight.w600),
+            style: ts(size: 11, c: color, w: FontWeight.w600),
           ),
           if (onRemove != null)
             GestureDetector(
               onTap: onRemove,
-              child: Icon(Icons.close, size: 12, color: color),
+              child: Icon(Icons.close, size: 12 * sc, color: color),
             ),
         ],
       ),
@@ -864,7 +906,7 @@ class AppDialog extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: ts(size: lk.fontSize + 2, w: FontWeight.w700),
+                    style: ts(size: 15, w: FontWeight.w700),
                   ),
                   const SizedBox(height: 10),
                   Flexible(child: body),
@@ -981,7 +1023,7 @@ class EmptyState extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 28, color: tk.faint),
+        Icon(icon, size: 28 * sc, color: tk.faint),
         const SizedBox(height: 10),
         Text(
           text,
@@ -1010,7 +1052,7 @@ class Banner1 extends StatelessWidget {
     ),
     child: Row(
       children: [
-        Icon(icon, size: 16, color: lk.acc),
+        Icon(icon, size: 16 * sc, color: lk.acc),
         const SizedBox(width: 8),
         Text(lead, style: ts(w: FontWeight.w600)),
         const SizedBox(width: 6),

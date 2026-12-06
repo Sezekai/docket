@@ -57,6 +57,9 @@ class Nav extends ChangeNotifier {
   final FocusNode searchFocus = FocusNode();
   String search = '';
 
+  /// Keys for the screen that's open (the calendar's D W N ← →), set by that screen.
+  bool Function(LogicalKeyboardKey k)? pageKeys;
+
   /// The task list currently shown (for ↑ ↓ and range ticking), set by the list.
   List<String> visibleTasks = [];
 
@@ -265,7 +268,10 @@ class _ShellState extends State<Shell> {
       Nav.I.toggle('keys');
       return true;
     }
-    return false;
+    // A dialog or pop-up is open: its own keys (Enter, Esc) come first.
+    if (navKey.currentState?.canPop() ?? false) return false;
+    if (kb.isAltPressed || kb.isMetaPressed) return false;
+    return _onKey(e);
   }
 
   int _seenErrors = 0;
@@ -295,8 +301,8 @@ class _ShellState extends State<Shell> {
     }
   }
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+  bool _onKey(KeyEvent e) {
+    if (e is! KeyDownEvent) return false;
     final k = e.logicalKey;
     final ctrl = HardwareKeyboard.instance.isControlPressed;
     final nav = Nav.I;
@@ -304,7 +310,9 @@ class _ShellState extends State<Shell> {
       if (nav.keysOpen) {
         nav.toggle('keys');
       } else if (typingInField) {
-        FocusScope.of(context).unfocus();
+        // The box gets the Esc first (a task editor closes on it); then it lets go of the keyboard.
+        WidgetsBinding.instance.addPostFrameCallback((_) => FocusManager.instance.primaryFocus?.unfocus());
+        return false;
       } else if (nav.ticked.isNotEmpty) {
         nav.clearTicks();
       } else if (nav.task != null) {
@@ -316,31 +324,32 @@ class _ShellState extends State<Shell> {
       } else if (nav.logOpen) {
         nav.toggle('log');
       } else {
-        return KeyEventResult.ignored;
+        return false;
       }
-      return KeyEventResult.handled;
+      return true;
     }
     if (k == LogicalKeyboardKey.f11) {
       nav.toggleFullScreen();
-      return KeyEventResult.handled;
+      return true;
     }
     if (ctrl && k == LogicalKeyboardKey.keyF) {
       _focusSearch();
-      return KeyEventResult.handled;
+      return true;
     }
     if (ctrl && k == LogicalKeyboardKey.keyZ && !typingInField) {
       _undo();
-      return KeyEventResult.handled;
+      return true;
     }
     if (ctrl && k == LogicalKeyboardKey.keyA && !typingInField && nav.page == PageId.tasks) {
       nav.ticked.addAll(nav.visibleTasks);
       nav.changed();
-      return KeyEventResult.handled;
+      return true;
     }
     if (ctrl && k == LogicalKeyboardKey.keyD && !typingInField && nav.task != null) {
-      return taskKeys(context, k) ? KeyEventResult.handled : KeyEventResult.ignored;
+      return taskKeys(context, k);
     }
-    if (typingInField || ctrl) return KeyEventResult.ignored;
+    if (typingInField || ctrl) return false;
+    if (nav.pageKeys != null && nav.pageKeys!(k)) return true;
     // "G then a letter" goes to a list, as in Todoist.
     if (_gPressed) {
       _gPressed = false;
@@ -360,9 +369,9 @@ class _ShellState extends State<Shell> {
         case LogicalKeyboardKey.keyS:
           nav.go(PageId.stats);
         default:
-          return KeyEventResult.ignored;
+          return false;
       }
-      return KeyEventResult.handled;
+      return true;
     }
     switch (k) {
       case LogicalKeyboardKey.keyG:
@@ -384,11 +393,11 @@ class _ShellState extends State<Shell> {
         nav.go(PageId.settings);
       default:
         if (nav.page == PageId.tasks || (nav.task != null && nav.page != PageId.payments)) {
-          return taskKeys(context, k) ? KeyEventResult.handled : KeyEventResult.ignored;
+          return taskKeys(context, k);
         }
-        return KeyEventResult.ignored;
+        return false;
     }
-    return KeyEventResult.handled;
+    return true;
   }
 
   void _focusSearch() {
@@ -403,7 +412,6 @@ class _ShellState extends State<Shell> {
     return Focus(
       focusNode: _focus,
       autofocus: true,
-      onKeyEvent: _onKey,
       child: Listener(
         onPointerDown: (e) {
           if (e.buttons & kBackMouseButton != 0) Nav.I.back();
@@ -525,7 +533,7 @@ class _WindowButtonsState extends State<WindowButtons> with WindowListener {
             width: 46,
             height: 31,
             color: h ? (close ? const Color(0xFFE81123) : tk.raised2) : Colors.transparent,
-            child: Icon(icon, size: 15, color: h && close ? Colors.white : tk.sec),
+            child: Icon(icon, size: 15 * sc, color: h && close ? Colors.white : tk.sec),
           ),
         ),
       );
@@ -560,7 +568,7 @@ class StatusPills extends StatelessWidget {
             decoration: BoxDecoration(color: lk.tint(tk.raised, 0.2), borderRadius: BorderRadius.circular(11)),
             child: Row(
               children: [
-                Icon(Icons.circle, size: 7, color: j.stalled ? tk.warn : lk.acc),
+                Icon(Icons.circle, size: 7 * sc, color: j.stalled ? tk.warn : lk.acc),
                 const SizedBox(width: 6),
                 Text(
                   '${j.name}${f != null ? ' · ${(f * 100).floor()}%' : ''}${count > 0 ? ' · $count more queued' : ''}',
@@ -593,9 +601,9 @@ class Rail extends StatelessWidget {
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
               child: Container(
-                width: 56,
+                width: 68,
                 margin: const EdgeInsets.symmetric(vertical: 2),
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
                   color: active ? tk.raised : (h ? tk.raised.withValues(alpha: 0.5) : null),
                   borderRadius: BorderRadius.circular(lk.rControl + 2),
@@ -605,7 +613,7 @@ class Rail extends StatelessWidget {
                     Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        Icon(icon, size: 19, color: active ? lk.acc : tk.sec),
+                        Icon(icon, size: 22 * sc, color: active ? lk.acc : tk.sec),
                         if (badge != null && badge > 0)
                           Positioned(
                             right: -12,
@@ -619,8 +627,8 @@ class Rail extends StatelessWidget {
                         if (dot) Positioned(right: -3, top: -2, child: Dot(lk.acc, size: 7)),
                       ],
                     ),
-                    const SizedBox(height: 3),
-                    Text(label, style: ts(size: 11, c: active ? tk.text : tk.sec), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 4),
+                    Text(label, style: ts(size: 12, c: active ? tk.text : tk.sec), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),
@@ -629,13 +637,13 @@ class Rail extends StatelessWidget {
         );
     final todayCount = todayBadge();
     return Container(
-      width: 64,
+      width: 78,
       color: tk.rail,
       child: Column(
         children: [
-          const SizedBox(height: 8),
-          const DocketLogo(size: 40),
           const SizedBox(height: 10),
+          const DocketLogo(size: 46),
+          const SizedBox(height: 12),
           item(Icons.check_circle_outline, 'Tasks', nav.page == PageId.tasks, () => nav.go(PageId.tasks), badge: todayCount),
           item(Icons.calendar_month_outlined, 'Calendar', nav.page == PageId.calendar, () => nav.go(PageId.calendar)),
           item(Icons.receipt_long_outlined, 'Payments', nav.page == PageId.payments, () => nav.go(PageId.payments), dot: paymentsAttention()),
@@ -905,7 +913,7 @@ class KeysPopup extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(children: [
-                            Text('Keyboard shortcuts', style: ts(size: lk.fontSize + 2, w: FontWeight.w700)),
+                            Text('Keyboard shortcuts', style: ts(size: 15, w: FontWeight.w700)),
                             const SizedBox(width: 10),
                             Text('K or Esc closes', style: ts(size: 12, c: tk.faint)),
                           ]),

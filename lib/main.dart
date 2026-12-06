@@ -22,6 +22,7 @@ import 'core/settings.dart';
 import 'core/store.dart';
 import 'core/win_screen.dart';
 import 'ui/app.dart';
+import 'ui/app_icon.dart';
 import 'ui/look.dart';
 import 'ui/quick_add.dart';
 import 'ui/reminders.dart';
@@ -87,7 +88,14 @@ Future<void> main(List<String> args) async {
   if (!AppPaths.I.ensureAttachments()) {
     AppLog.I.warn('The attachments folder ${AppPaths.I.attachments} can\'t be reached. Is its drive connected? Attachments can\'t be added until it is.');
   }
-  if (selftest) addSamples(Store.I);
+  if (selftest) {
+    addSamples(Store.I);
+    // Screenshots in other looks: DOCKET_SHOT_FONT=15, DOCKET_SHOT_ACCENT="Violet → Blue".
+    final font = double.tryParse(Platform.environment['DOCKET_SHOT_FONT'] ?? '');
+    if (font != null) Look.I.cur.fontSize = font;
+    final acc = accentPresets[Platform.environment['DOCKET_SHOT_ACCENT'] ?? ''];
+    if (acc != null) Look.I.cur.accent = [...acc];
+  }
   Nav.I.list = Settings.I.home;
 
   if (isDesktop) {
@@ -132,6 +140,7 @@ Future<void> main(List<String> args) async {
       return;
     }
     if (!safeMode) unawaited(Reminders.I.start());
+    AppIcon.I.start();
     Timer.periodic(const Duration(minutes: 30), (_) => Store.I.dailyBackup(AppPaths.I.backups));
     Timer.periodic(const Duration(seconds: 60), (_) {
       final j = Jobs.I.current;
@@ -171,6 +180,7 @@ Future<void> _setupTray() async {
       }),
     ]));
     tray.trayManager.addListener(_TrayHandler());
+    AppIcon.I.trayReady = true;
   } catch (e) {
     AppLog.I.warn('The tray icon couldn\'t be set up: $e');
   }
@@ -318,6 +328,14 @@ Future<void> _runSelftest() async {
     final nav = Nav.I;
     nav.openList('today');
     await _screenshot('today');
+    Settings.I.view('today').layout = 'grid';
+    nav.changed();
+    await _screenshot('today-grid');
+    Settings.I.view('today').layout = 'board';
+    nav.changed();
+    await _screenshot('today-board');
+    Settings.I.view('today').layout = 'list';
+    nav.changed();
     final home = s.projects.firstWhere((x) => x.name == 'Home');
     nav.openList('project:${home.id}');
     await _screenshot('project-list');

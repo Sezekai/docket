@@ -23,7 +23,6 @@ class CalendarPage extends StatefulWidget {
 class _CalendarPageState extends State<CalendarPage> {
   Day anchor = Day.today();
   String? project;
-  final focus = FocusNode();
 
   String get mode => cfg.calMode;
   void setMode(String m) {
@@ -48,9 +47,20 @@ class _CalendarPageState extends State<CalendarPage> {
     return '${monthLong[anchor.m - 1]} ${anchor.y}';
   }
 
-  KeyEventResult _key(FocusNode n, KeyEvent e) {
-    if (e is! KeyDownEvent || typingInField || ctrlDown) return KeyEventResult.ignored;
-    switch (e.logicalKey) {
+  @override
+  void initState() {
+    super.initState();
+    Nav.I.pageKeys = _key;
+  }
+
+  @override
+  void dispose() {
+    if (Nav.I.pageKeys == _key) Nav.I.pageKeys = null;
+    super.dispose();
+  }
+
+  bool _key(LogicalKeyboardKey k) {
+    switch (k) {
       case LogicalKeyboardKey.keyD:
         setMode('day');
       case LogicalKeyboardKey.keyW:
@@ -66,18 +76,14 @@ class _CalendarPageState extends State<CalendarPage> {
       case LogicalKeyboardKey.home:
         setState(() => anchor = Day.today());
       default:
-        return KeyEventResult.ignored;
+        return false;
     }
-    return KeyEventResult.handled;
+    return true;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Focus(
-      focusNode: focus,
-      autofocus: true,
-      onKeyEvent: _key,
-      child: ListenableBuilder(
+    return ListenableBuilder(
         listenable: Listenable.merge([st, Nav.I, cfg]),
         builder: (context, _) {
           bool filter(Task t) => project == null || t.project == project;
@@ -141,7 +147,6 @@ class _CalendarPageState extends State<CalendarPage> {
             ],
           ]);
         },
-      ),
     );
   }
 }
@@ -283,7 +288,7 @@ class MonthGrid extends StatelessWidget {
               borderRadius: BorderRadius.circular(3),
             ),
             child: Row(children: [
-              if (dot != null) Dot(dot, size: 6) else Icon(icon, size: 10, color: c),
+              if (dot != null) Dot(dot, size: 6 * sc) else Icon(icon, size: 10 * sc, color: c),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(text,
@@ -465,7 +470,7 @@ class _TimeGridState extends State<TimeGrid> {
                   Positioned(
                     top: (o.when.hour * 60 + o.when.minute) / 60 * hourH,
                     right: 2,
-                    child: Tooltip(message: 'Completed ${o.title}', child: Icon(Icons.check_circle, size: 12, color: tk.ok.withValues(alpha: 0.7))),
+                    child: Tooltip(message: 'Completed ${o.title}', child: Icon(Icons.check_circle, size: 12 * sc, color: tk.ok.withValues(alpha: 0.7))),
                   ),
               for (var i = 0; i < blocks.length; i++)
                 Positioned(
