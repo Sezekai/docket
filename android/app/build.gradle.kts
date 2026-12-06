@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.sezekai.docket"
-    compileSdk = flutter.compileSdkVersion
+    // The reminders plugin needs Android 17 APIs to build against (the app still runs on older phones).
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
