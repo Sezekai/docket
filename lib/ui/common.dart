@@ -394,37 +394,46 @@ class PageHeader extends StatelessWidget {
   final List<Widget>? trailing;
   @override
   Widget build(BuildContext context) {
-    if (maxWidth == null) return _build(context);
-    return Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth! + 32), child: _build(context)));
-  }
-
-  Widget _build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final head = Row(children: [
-          if (leading != null) ...[leading!, const SizedBox(width: 8)],
-          Flexible(flex: 0, child: Text(title, style: ts(size: 15, w: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
-          const SizedBox(width: 10),
-          Expanded(child: Text(desc, style: ts(c: tk.faint), maxLines: 1, overflow: TextOverflow.ellipsis)),
-        ]);
-        final buttons = trailing == null
+    // Like Todoist: the page's buttons sit along the top on the right, then the
+    // big title (with its count underneath) lines up with the list below it,
+    // with a clear gap above and below.
+    final buttons = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 0),
+      child: SizedBox(
+        height: lk.hControl + 4,
+        child: trailing == null
             ? null
-            : Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: 0, runSpacing: 6, children: trailing!);
-        // Narrow: the buttons go on their own line under the title rather than squeezing it.
-        final narrow = box.maxWidth < 780 && trailing != null && trailing!.length > 2;
-        return Padding(
-          // Always a margin above, so nothing sits against the title bar.
-          padding: EdgeInsets.fromLTRB(maxWidth == null ? 16 : 16, 18, maxWidth == null ? 16 : 16, 10),
-          child: narrow
-              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  head,
-                  const SizedBox(height: 8),
-                  Align(alignment: Alignment.centerRight, child: buttons),
-                ])
-              : Row(children: [
-                  Expanded(child: head),
-                  if (buttons != null) ...[const SizedBox(width: 8), buttons],
-                ]),
-        );
-      });
+            : Row(children: [
+                const Spacer(),
+                Flexible(
+                  flex: 0,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: trailing!),
+                  ),
+                ),
+              ]),
+      ),
+    );
+    final head = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          if (leading != null) ...[leading!, const SizedBox(width: 10)],
+          Flexible(child: Text(title, style: ts(size: 26, w: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ]),
+        if (desc.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(desc, style: ts(c: tk.faint), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ],
+      ]),
+    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      buttons,
+      if (maxWidth == null) head else Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth! + 32), child: head)),
+    ]);
+  }
 }
 
 /// Section heading inside a page.

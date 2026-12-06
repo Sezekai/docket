@@ -1,3 +1,7 @@
+# 1.2.1
+
+- Page headings are laid out like Todoist's: the buttons sit along the top on the right, with a bigger title and a clear gap above the list.
+
 # 1.2.0
 
 - Upcoming is now one continuous list from today. The arrows and the week strip scroll to a week, so you can always scroll back up to this week. The strip follows the list as you scroll.
