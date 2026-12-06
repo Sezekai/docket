@@ -41,7 +41,10 @@ jobs:
           Write-Host "Version $v"
 
       - name: Build
-        run: flutter build windows --release --dart-define=DOCKET_VERSION=${{ steps.ver.outputs.version }}
+        env:
+          GOOGLE_ID: ${{ secrets.DOCKET_GOOGLE_ID }}
+          GOOGLE_SECRET: ${{ secrets.DOCKET_GOOGLE_SECRET }}
+        run: flutter build windows --release --dart-define=DOCKET_VERSION=${{ steps.ver.outputs.version }} --dart-define=DOCKET_GOOGLE_ID=$env:GOOGLE_ID --dart-define=DOCKET_GOOGLE_SECRET=$env:GOOGLE_SECRET
 
       - name: Add licences
         shell: pwsh
@@ -58,6 +61,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $root, $data | Out-Null
           $env:DOCKET_ROOT = $root
           $env:DOCKET_DATA = $data
+          $env:DOCKET_SYNC_DIR = Join-Path $env:RUNNER_TEMP "docket-sync"
           $p = Start-Process -FilePath "build\windows\x64\runner\Release\Docket.exe" -ArgumentList "--selftest" -PassThru
           if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host "Self-test timed out" }
           $report = Join-Path $data "logs\selftest.txt"
@@ -78,12 +82,103 @@ jobs:
           Compress-Archive -Path "selftest-shots\*" -DestinationPath "selftest-screenshots.zip"
           Get-Item "Docket-v$v-windows.zip" | Format-Table Name, Length
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            Docket-v${{ steps.ver.outputs.version }}-windows.zip
+            selftest-screenshots.zip
+
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Read the version
+        id: ver
+        run: |
+          v=$(grep -m1 '^version' pubspec.yaml | sed -E 's/^version *: *([0-9.]+).*/\1/')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Signing key
+        id: key
+        env:
+          KEY_B64: ${{ secrets.DOCKET_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/docket.jks"
+            echo "DOCKET_KEYSTORE=$RUNNER_TEMP/docket.jks" >> "$GITHUB_ENV"
+            echo "have=1" >> "$GITHUB_OUTPUT"
+            echo "Signing with Docket's release key"
+          else
+            # A throwaway key would stop later updates installing over this one,
+            # so no APK is made until the key is added.
+            echo "::warning::The release key isn't set (secrets DOCKET_KEYSTORE_B64 and DOCKET_KEYSTORE_PASSWORD), so the APK is only test-built, not released."
+            echo "have=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Built even without the key, to check it builds; only a signed one is released.
+      - name: Build the APK (for 64-bit ARM phones, like the Honor Magic V3)
+        env:
+          DOCKET_KEYSTORE_PASSWORD: ${{ secrets.DOCKET_KEYSTORE_PASSWORD }}
+          GOOGLE_ID: ${{ secrets.DOCKET_GOOGLE_ID }}
+          GOOGLE_SECRET: ${{ secrets.DOCKET_GOOGLE_SECRET }}
+        run: |
+          flutter build apk --release --target-platform android-arm64 --dart-define=DOCKET_VERSION=${{ steps.ver.outputs.version }} \
+            --dart-define=DOCKET_GOOGLE_ID="$GOOGLE_ID" --dart-define=DOCKET_GOOGLE_SECRET="$GOOGLE_SECRET"
+          cp build/app/outputs/flutter-apk/app-release.apk "Docket-v${{ steps.ver.outputs.version }}-android.apk"
+          ls -la Docket-v*-android.apk
+
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.have == '1'
+        with:
+          name: android
+          path: Docket-v${{ steps.ver.outputs.version }}-android.apk
+
+  release:
+    needs: [windows, android]
+    if: always() && needs.windows.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
       - name: Publish the release
-        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $v = "v${{ steps.ver.outputs.version }}"
-          gh release view $v 2>$null
-          if ($LASTEXITCODE -eq 0) { Write-Host "Release $v already exists. Raise the version in pubspec.yaml to publish a new one."; exit 0 }
-          gh release create $v "Docket-$v-windows.zip" "selftest-screenshots.zip" --title "Docket $v" --notes-file RELEASE_NOTES.md --target "$env:GITHUB_SHA"
+          v="v${{ needs.windows.outputs.version }}"
+          if gh release view "$v" >/dev/null 2>&1; then
+            # Already out: only add files it's missing (like the APK, once the
+            # signing key is added and the build is run again).
+            have=$(gh release view "$v" --json assets -q '.assets[].name')
+            for f in out/*; do
+              n=$(basename "$f")
+              if ! echo "$have" | grep -qx "$n"; then gh release upload "$v" "$f"; echo "Added $n to $v"; fi
+            done
+            exit 0
+          fi
+          ls -la out
+          gh release create "$v" out/* --title "Docket $v" --notes-file RELEASE_NOTES.md --target "$GITHUB_SHA"

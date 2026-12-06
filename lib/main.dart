@@ -7,8 +7,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:tray_manager/legacy.dart' as tray;
 import 'package:window_manager/window_manager.dart';
+import 'package:workmanager/workmanager.dart' as wm;
 
 import 'core/backup.dart';
 import 'core/dates.dart';
@@ -20,10 +22,15 @@ import 'core/platform.dart';
 import 'core/samples.dart';
 import 'core/settings.dart';
 import 'core/store.dart';
+import 'core/sync.dart';
+import 'core/sync_service.dart';
 import 'core/win_screen.dart';
 import 'ui/app.dart';
 import 'ui/app_icon.dart';
+import 'ui/common.dart' show toggleDone;
 import 'ui/look.dart';
+import 'ui/phone.dart';
+import 'ui/phone_alerts.dart';
 import 'ui/quick_add.dart';
 import 'ui/reminders.dart';
 import 'ui/tasks_page.dart' show UpcomingViewTest;
@@ -54,7 +61,15 @@ Future<void> main(List<String> args) async {
     }
   }
 
-  AppPaths.I = AppPaths.resolve();
+  if (Platform.isAndroid) {
+    // The phone: tasks and settings in the app's own storage; attachments in
+    // its folder on the phone's storage.
+    final data = await getApplicationSupportDirectory();
+    final ext = await getExternalStorageDirectory();
+    AppPaths.I = AppPaths.phone(data.path, ext?.path ?? data.path);
+  } else {
+    AppPaths.I = AppPaths.resolve();
+  }
   AppLog.I.init(AppPaths.I.logs);
   AppLog.I.info('Docket $appVersion starting. Data: ${AppPaths.I.data} · Attachments: ${AppPaths.I.attachments}');
   _finishDataMove();
@@ -86,6 +101,11 @@ Future<void> main(List<String> args) async {
   Store.I = Store.open(AppPaths.I.db);
   Store.I.weekStart = Settings.I.weekStart;
   Store.I.dailyBackup(AppPaths.I.backups);
+  // Sync with Google Drive (DOCKET_SYNC_DIR: a plain folder instead, for tests).
+  SyncService.I.load();
+  final syncDir = Platform.environment['DOCKET_SYNC_DIR'];
+  if (syncDir != null && syncDir.isNotEmpty) SyncService.I.backendOverride = FolderBackend(syncDir);
+  if (!selftest || SyncService.I.backendOverride != null) SyncService.I.start(Store.I);
   if (!AppPaths.I.ensureAttachments()) {
     AppLog.I.warn('The attachments folder ${AppPaths.I.attachments} can\'t be reached. Is its drive connected? Attachments can\'t be added until it is.');
   }
@@ -99,6 +119,14 @@ Future<void> main(List<String> args) async {
   }
   Nav.I.list = Settings.I.home;
 
+  if (isPhone && !Platform.isAndroid) {
+    // The phone app on a computer (for tests): a phone-shaped window.
+    await windowManager.ensureInitialized();
+    await windowManager.waitUntilReadyToShow(
+        WindowOptions(size: const Size(412, 892), title: 'Docket (phone)', backgroundColor: Look.I.t.ground), () async {
+      await windowManager.show();
+    });
+  }
   if (isDesktop) {
     await windowManager.ensureInitialized();
     final ws = Settings.I.windowState;
@@ -133,11 +161,15 @@ Future<void> main(List<String> args) async {
     });
   });
 
-  runApp(RepaintBoundary(key: _shotKey, child: const ExcludeSemantics(child: DocketApp())));
+  runApp(RepaintBoundary(key: _shotKey, child: ExcludeSemantics(child: isPhone ? const PhoneApp() : const DocketApp())));
 
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     if (selftest) {
-      await _runSelftest();
+      await (isPhone ? _runPhoneSelftest() : _runSelftest());
+      return;
+    }
+    if (isPhone) {
+      await _startPhone();
       return;
     }
     if (!safeMode) unawaited(Reminders.I.start());
@@ -373,6 +405,14 @@ Future<void> _runSelftest() async {
     await _screenshot('history');
     nav.go(PageId.stats);
     await _screenshot('progress');
+    // Sync to a folder and back (when DOCKET_SYNC_DIR is set, as in CI).
+    final sb = SyncService.I.backendOverride;
+    if (sb != null) {
+      await SyncService.I.syncNow();
+      final files = await sb.list();
+      check(files.any((f) => f.name.startsWith('ops.${Store.I.device}.')), 'sync sent this device\'s changes');
+      check(SyncEngine(Store.I).unsent == 0, 'nothing left unsent after syncing');
+    }
     nav.go(PageId.settings);
     await _screenshot('settings');
     nav.go(PageId.look);
@@ -399,5 +439,128 @@ Future<void> _runSelftest() async {
   try {
     Store.I.close();
   } catch (_) {}
+  exit(ok ? 0 : 1);
+}
+
+
+// ---------------------------------------------------------------- the phone
+
+String get _beatFile => p.join(AppPaths.I.data, 'foreground.beat');
+
+Future<void> _startPhone() async {
+  phoneVersion = () => appVersion;
+  phoneRemindersChanged = PhoneAlerts.changed;
+  PhoneAlerts.onOpen = (id) {
+    final ctx = navKey.currentContext;
+    if (ctx != null && ctx.mounted && Store.I.task(id) != null) openPhoneTask(ctx, id);
+  };
+  DayTicker.start();
+  // While Docket is on screen, the background sync leaves the database alone.
+  void beat() {
+    try {
+      File(_beatFile).writeAsStringSync('${DateTime.now().millisecondsSinceEpoch}');
+    } catch (_) {}
+  }
+
+  beat();
+  Timer.periodic(const Duration(seconds: 30), (_) => beat());
+  if (Platform.isAndroid) {
+    await PhoneAlerts.init(askPermission: true);
+    PhoneAlerts.watch(Store.I);
+    unawaited(PhoneAlerts.reschedule());
+    try {
+      await wm.Workmanager().initialize(docketBackground);
+      await wm.Workmanager().registerPeriodicTask('docket-sync', 'sync',
+          frequency: const Duration(minutes: 15),
+          constraints: wm.Constraints(networkType: wm.NetworkType.connected),
+          existingWorkPolicy: wm.ExistingPeriodicWorkPolicy.keep);
+    } catch (e) {
+      AppLog.I.warn('Background sync couldn\'t be set up: $e');
+    }
+  }
+}
+
+/// Every 15 minutes Android wakes Docket briefly, even when it's closed: it
+/// syncs with Google Drive and sets the reminders again, so tasks added on the
+/// PC remind you on the phone too.
+@pragma('vm:entry-point')
+void docketBackground() {
+  wm.Workmanager().executeTask((task, input) async {
+    try {
+      ui.DartPluginRegistrant.ensureInitialized();
+      final data = await getApplicationSupportDirectory();
+      final ext = await getExternalStorageDirectory();
+      AppPaths.I = AppPaths.phone(data.path, ext?.path ?? data.path);
+      AppLog.I.init(AppPaths.I.logs);
+      final beat = File(_beatFile);
+      if (beat.existsSync()) {
+        final at = int.tryParse(beat.readAsStringSync().trim()) ?? 0;
+        if (DateTime.now().millisecondsSinceEpoch - at < 90 * 1000) return true; // Docket is open: it syncs itself.
+      }
+      Settings.I.load();
+      Store.I = Store.open(AppPaths.I.db);
+      Store.I.weekStart = Settings.I.weekStart;
+      try {
+        SyncService.I.load();
+        if (SyncService.I.connected) await SyncService.I.runOnce(Store.I);
+        await PhoneAlerts.init();
+        await PhoneAlerts.reschedule();
+      } finally {
+        Store.I.close();
+      }
+    } catch (e, st) {
+      AppLog.I.error('Background sync failed', e, st);
+    }
+    return true;
+  });
+}
+
+Future<void> _runPhoneSelftest() async {
+  var ok = true;
+  final out = StringBuffer();
+  void check(bool c, String what) {
+    out.writeln('${c ? 'OK  ' : 'FAIL'} $what');
+    if (!c) ok = false;
+  }
+
+  try {
+    await Future<void>.delayed(const Duration(seconds: 1));
+    final ctx = navKey.currentContext!;
+    await _screenshot('phone-today');
+    PhoneHomeState.live!.go(1);
+    await _screenshot('phone-upcoming');
+    PhoneHomeState.live!.go(2);
+    await _screenshot('phone-browse');
+    PhoneHomeState.live!.go(0);
+    final work = Store.I.projects.firstWhere((p) => p.name == 'Work');
+    openPhoneList(ctx, 'project:${work.id}');
+    await _screenshot('phone-project');
+    navKey.currentState!.pop();
+    final rep = Store.I.openTasks.firstWhere((t) => t.due?.recurring ?? false);
+    openPhoneTask(ctx, rep.id);
+    await _screenshot('phone-task');
+    navKey.currentState!.pop();
+    unawaited(phoneAdd(ctx, day: Day.today()));
+    await _screenshot('phone-add');
+    navKey.currentState!.pop();
+    // Completing from the list.
+    final t = Store.I.openTasks.firstWhere((t) => !(t.due?.recurring ?? false));
+    toggleDone(t);
+    check(Store.I.task(t.id)!.done, 'a task can be completed on the phone');
+    final sb = SyncService.I.backendOverride;
+    if (sb != null) {
+      await SyncService.I.syncNow();
+      check(SyncEngine(Store.I).unsent == 0, 'the phone sent its changes');
+    }
+    navKey.currentState!.push(MaterialPageRoute<void>(builder: (_) => const PhoneSettings()));
+    await _screenshot('phone-settings');
+    navKey.currentState!.pop();
+    Store.I.reload();
+    check(Store.I.task(t.id)!.done, 'reading back from the disk keeps everything');
+  } catch (e, st) {
+    ok = false;
+    out.writeln('FAIL crashed: $e\n$st');
+  }
+  File(p.join(AppPaths.I.logs, 'selftest.txt')).writeAsStringSync('${ok ? 'SELFTEST PASSED' : 'SELFTEST FAILED'}\n$out');
   exit(ok ? 0 : 1);
 }

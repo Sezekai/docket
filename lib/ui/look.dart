@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/platform.dart';
 import '../core/paths.dart';
 
 /// Colour tokens (DESIGN.md "Colour tokens"). Every colour on screen comes from here.
@@ -295,6 +296,8 @@ class Look extends ChangeNotifier {
   void load() {
     try {
       final f = File(_file);
+      // The phone starts with bigger text, for reading at arm's length.
+      if (!f.existsSync() && isPhone) cur.fontSize = 15;
       if (f.existsSync()) {
         final m = jsonDecode(f.readAsStringSync()) as Map;
         if (m['current'] is Map) cur = ThemeSpec.fromJson(m['current'] as Map, fallbackName: 'Default');

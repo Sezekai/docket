@@ -2,7 +2,7 @@
 
 Tasks, plans, payments and contracts, without a paywall. Docket does what Todoist does (projects, sections, sub-tasks, labels, filters, priorities, repeating dates, reminders, comments and attachments) and adds a grid view, a calendar of everything, a payments/contracts/expiry section and a full history of every change.
 
-Stage 1 is the Windows app. Stage 2 adds sync through your Google Drive and the Android app. Stage 3 adds Google Calendar.
+Docket runs on Windows and Android, kept in step through your own Google Drive. Google Calendar comes next.
 
 ## Install and update
 
@@ -11,6 +11,29 @@ Stage 1 is the Windows app. Stage 2 adds sync through your Google Drive and the 
 3. Run `Docket.exe`. There's no installer and nothing goes in the registry.
 
 To update, replace the `App` folder with the new one. Your tasks and settings live outside it and stay.
+
+On the phone, download `Docket-vX.Y.Z-android.apk` from the same page and open it. Updates install over the old version and keep everything.
+
+## Sync between the PC and the phone
+
+Settings → Sync → **Connect Google Drive** (on the phone: Browse → Settings and sync). Sign in with the same Google account on both. Docket only uses its own hidden folder in your Drive (the `drive.appdata` permission), so it can't see any of your other files.
+
+- Each change is sent a few seconds after you make it and the other device picks it up within a few minutes. You can also pull down on any phone list, or press Sync now.
+- The two devices don't need to be on at the same time or on the same Wi-Fi. The phone also syncs in the background about every 15 minutes, so reminders for tasks added on the PC still go off on the phone.
+- Changes merge field by field. If you rename a task on the PC and change its date on the phone, both changes stay. If the same field changes on both, the later change wins. Nothing is lost: the History shows every change from every device.
+- Attachment files stay on the device they were added on for now. The tasks and comments they belong to still sync.
+
+### One-time Google setup (the owner of the repo does this once)
+
+Docket signs in through its own Google Cloud project:
+
+1. Go to [console.cloud.google.com](https://console.cloud.google.com) and create a project called **Docket**.
+2. **APIs & Services → Library**: turn on the **Google Drive API**.
+3. **Google Auth Platform** (OAuth consent screen): choose **External**, name the app Docket, and give your email. Under **Data access**, add the scope `.../auth/drive.appdata`. Under **Audience**, press **Publish app**. (`drive.appdata` doesn't need Google's review. Without publishing, the sign-in runs out every 7 days.)
+4. **Clients → Create client → Desktop app**, named Docket. Copy the client ID and the client secret.
+5. In the GitHub repo, **Settings → Secrets and variables → Actions**, add `DOCKET_GOOGLE_ID` (the client ID) and `DOCKET_GOOGLE_SECRET` (the secret). Builds made after that have them built in. Until then, Settings → Sync asks for them.
+
+The same Desktop client works on the phone: the browser comes back to Docket on the phone itself.
 
 ## Bring everything over from Todoist
 

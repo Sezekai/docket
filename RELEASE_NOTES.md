@@ -1,3 +1,12 @@
+# 1.3.0
+
+Stage 2: sync and the phone.
+
+- **Sync through Google Drive.** Settings → Sync → Connect Google Drive. Changes go up a few seconds after you make them and come down every few minutes. They merge field by field, so edits on two devices don't overwrite each other. Only Docket's own hidden Drive folder is used. The status bar shows when it last synced, and a progress bar with %, time taken and time left while it runs.
+- **The Android app.** Today, Upcoming, Browse (Inbox, projects, labels, filters, payments, history) and Search, with the same task details and quick add as the PC. Tap the circle or swipe right to complete. Pull down to sync.
+- **Phone reminders.** Reminders and payment alerts go off even when Docket is closed. The phone syncs in the background about every 15 minutes, so tasks added on the PC remind you on the phone too.
+- Attachment files stay on the device they were added on for now.
+
 # 1.2.1
 
 - Page headings are laid out like Todoist's: the buttons sit along the top on the right, with a bigger title and a clear gap above the list.

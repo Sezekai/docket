@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -12,6 +13,7 @@ import '../core/model.dart';
 import '../core/platform.dart';
 import '../core/settings.dart';
 import '../core/store.dart';
+import '../core/sync_service.dart';
 import 'calendar_page.dart';
 import 'common.dart';
 import 'contracts_page.dart';
@@ -659,6 +661,67 @@ class Rail extends StatelessWidget {
 
 // ---------------- status bar ----------------
 
+/// Sync state in the status bar; while syncing, a bar with %, time taken and time left.
+class SyncChip extends StatelessWidget {
+  const SyncChip({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: SyncService.I,
+        builder: (_, _) {
+          final sv = SyncService.I;
+          if (!sv.connected) return const SizedBox.shrink();
+          if (sv.running) return const SizedBox(width: 360, child: SyncProgress(compact: true));
+          final bad = sv.prefs.lastError != null;
+          return Tooltip(
+            message: bad ? sv.prefs.lastError! : (sv.prefs.lastResult.isEmpty ? 'Google Drive' : sv.prefs.lastResult),
+            child: GestureDetector(
+              onTap: () => sv.syncNow(manual: true),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(bad ? Icons.sync_problem : Icons.cloud_done_outlined, size: 15 * sc, color: bad ? tk.danger : tk.faint),
+                const SizedBox(width: 6),
+                Text(sv.status(), style: ts(c: bad ? tk.danger : tk.faint)),
+              ]),
+            ),
+          );
+        },
+      );
+}
+
+/// Sync progress: bar, %, elapsed and time left.
+class SyncProgress extends StatefulWidget {
+  const SyncProgress({super.key, this.compact = false});
+  final bool compact;
+  @override
+  State<SyncProgress> createState() => _SyncProgressState();
+}
+
+class _SyncProgressState extends State<SyncProgress> {
+  late final Timer _t = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  @override
+  void dispose() {
+    _t.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sv = SyncService.I;
+    final f = sv.fraction;
+    final left = sv.timeLeft;
+    final times = '${formatDuration(sv.elapsed)} gone${left == null ? '' : ' · ${formatDuration(left)} left'}';
+    return Row(children: [
+      Icon(Icons.sync, size: 15 * sc, color: lk.acc),
+      const SizedBox(width: 6),
+      if (!widget.compact) ...[Flexible(child: Text(sv.detail, style: ts(size: 12, c: tk.sec), overflow: TextOverflow.ellipsis)), const SizedBox(width: 8)],
+      Expanded(child: Progress(value: f)),
+      const SizedBox(width: 8),
+      Text(f == null ? '…' : '${(f * 100).floor()}%', style: ts(tab: true, w: FontWeight.w600)),
+      const SizedBox(width: 8),
+      Text(times, style: ts(size: 12, c: tk.faint, tab: true)),
+    ]);
+  }
+}
+
 class StatusBar extends StatelessWidget {
   const StatusBar({super.key});
   @override
@@ -695,6 +758,8 @@ class StatusBar extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          const SyncChip(),
+          const SizedBox(width: 14),
           ListenableBuilder(
             listenable: Store.I,
             builder: (_, _) {

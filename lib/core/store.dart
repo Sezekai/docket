@@ -180,6 +180,16 @@ class Store extends ChangeNotifier {
 
   void close() => db.dispose();
 
+  /// Reads everything back from the disk (after another part of the app,
+  /// like the phone's background sync, changed it).
+  void reload() {
+    for (final m in _recs.values) {
+      m.clear();
+    }
+    _load();
+    notifyListeners();
+  }
+
   // ---------------- reading ----------------
 
   Map<String, Rec> raw(String type) => _recs[type] ??= {};
@@ -371,6 +381,64 @@ class Store extends ChangeNotifier {
   }
 
   bool hasOp(String id) => db.select('SELECT 1 FROM ops WHERE id = ?', [id]).isNotEmpty;
+
+  /// The recorded changes with these ids, oldest first.
+  List<Op> opsById(List<String> ids) {
+    final out = <Op>[];
+    for (var i = 0; i < ids.length; i += 500) {
+      final part = ids.sublist(i, math.min(ids.length, i + 500));
+      out.addAll(db.select('SELECT * FROM ops WHERE id IN (${List.filled(part.length, '?').join(',')}) ORDER BY hlc', part).map(_opFromRow));
+    }
+    out.sort((a, b) => a.hlc.compareTo(b.hlc));
+    return out;
+  }
+
+  /// Moves the clock past a change from another device, so changes made here
+  /// afterwards always count as newer.
+  void observe(String hlc) {
+    final ms = int.tryParse(hlc.split(':').first) ?? 0;
+    if (ms > _lastMs) {
+      _lastMs = ms;
+      _ctr = 0;
+    }
+  }
+
+  /// Tells the screens that things changed (after a sync).
+  void refresh() => notifyListeners();
+
+  /// A new device makes its own empty Inbox. Once the other devices' changes
+  /// arrive there can be two: tasks in the spare one move to the real one,
+  /// and the spare goes.
+  void mergeInboxes() {
+    final boxes = allProjects.where((p) => p.inbox && !p.deleted).toList();
+    if (boxes.length < 2) return;
+    bool hasOps(String id) => db.select('SELECT 1 FROM ops WHERE eid = ? LIMIT 1', [id]).isNotEmpty;
+    // Keep the one with a real history (the imported or first-made one).
+    boxes.sort((a, b) {
+      final ha = hasOps(a.id) ? 0 : 1, hb = hasOps(b.id) ? 0 : 1;
+      if (ha != hb) return ha.compareTo(hb);
+      if ((a.id == 'inbox') != (b.id == 'inbox')) return a.id == 'inbox' ? 1 : -1;
+      return ((a.f['created'] as num?) ?? 0).compareTo((b.f['created'] as num?) ?? 0);
+    });
+    final keep = boxes.first;
+    batch(() {
+      for (final spare in boxes.skip(1)) {
+        for (final t in allTasks.where((t) => t.project == spare.id && !t.deleted).toList()) {
+          update(t, {'project': keep.id});
+        }
+        for (final sec in raw(T.section).values.cast<Section>().where((x) => x.project == spare.id && !x.deleted).toList()) {
+          update(sec, {'project': keep.id});
+        }
+        if (hasOps(spare.id)) {
+          _record('delete', T.project, spare.id, {'deleted': true, 'inbox': false}, {'deleted': spare.f['deleted'], 'inbox': true}, title: 'Spare Inbox');
+        } else {
+          raw(T.project).remove(spare.id);
+          db.execute('DELETE FROM recs WHERE type = ? AND id = ?', [T.project, spare.id]);
+          _dirty = true;
+        }
+      }
+    }, undoable: false);
+  }
 
   // ---------------- writing ----------------
 

@@ -1,0 +1,643 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../core/dates.dart';
+import '../core/model.dart';
+import '../core/settings.dart';
+import '../core/store.dart';
+import '../core/sync.dart';
+import '../core/sync_service.dart';
+import 'app.dart';
+import 'common.dart';
+import 'contracts_page.dart';
+import 'history_page.dart';
+import 'lists.dart';
+import 'look.dart';
+import 'look_page.dart';
+import 'quick_add.dart';
+import 'task_detail.dart';
+import 'tasks_page.dart' show TaskSummary;
+import 'widgets.dart';
+
+/// The phone app: the same tasks as the PC, laid out for one hand.
+class PhoneApp extends StatelessWidget {
+  const PhoneApp({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Look.I,
+        builder: (_, _) => MaterialApp(
+          navigatorKey: navKey,
+          debugShowCheckedModeBanner: false,
+          title: 'Docket',
+          theme: Look.I.themeData(),
+          builder: (context, child) => Stack(children: [
+            Positioned.fill(child: child ?? const SizedBox()),
+            const ToastLayer(),
+          ]),
+          home: const PhoneHome(),
+        ),
+      );
+}
+
+class PhoneHome extends StatefulWidget {
+  const PhoneHome({super.key});
+  @override
+  State<PhoneHome> createState() => PhoneHomeState();
+}
+
+class PhoneHomeState extends State<PhoneHome> with WidgetsBindingObserver {
+  static PhoneHomeState? live;
+  int tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    live = this;
+    WidgetsBinding.instance.addObserver(this);
+    openTaskFromToast = (id) => openPhoneTask(context, id);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    // Fetch the PC's changes when Docket comes back to the front, and send
+    // this phone's when it goes to the back.
+    if (s == AppLifecycleState.resumed) {
+      // The background sync may have changed things while Docket was away.
+      Store.I.reload();
+      SyncService.I.syncNow();
+    } else if (s == AppLifecycleState.paused) {
+      SyncService.I.syncNow();
+    }
+  }
+
+  void go(int i) => setState(() => tab = i);
+
+  String get _addList => switch (tab) { 0 => 'today', _ => 'inbox' };
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      const PhoneList(listKey: 'today', root: true),
+      const PhoneUpcoming(),
+      const PhoneBrowse(),
+      const PhoneSearch(),
+    ];
+    return Scaffold(
+      backgroundColor: tk.ground,
+      body: SafeArea(bottom: false, child: IndexedStack(index: tab, children: pages)),
+      floatingActionButton: tab == 3
+          ? null
+          : FloatingActionButton(
+              backgroundColor: lk.acc,
+              foregroundColor: onAccent,
+              onPressed: () => phoneAdd(context, day: _addList == 'today' ? Day.today() : null),
+              child: const Icon(Icons.add, size: 28),
+            ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: go,
+        backgroundColor: tk.panel,
+        indicatorColor: lk.tint(tk.panel, 0.22),
+        height: 64,
+        destinations: [
+          NavigationDestination(icon: const Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today, color: lk.acc), label: 'Today'),
+          NavigationDestination(icon: const Icon(Icons.date_range_outlined), selectedIcon: Icon(Icons.date_range, color: lk.acc), label: 'Upcoming'),
+          NavigationDestination(icon: const Icon(Icons.menu_open), selectedIcon: Icon(Icons.menu_open, color: lk.acc), label: 'Browse'),
+          NavigationDestination(icon: const Icon(Icons.search), selectedIcon: Icon(Icons.search, color: lk.acc), label: 'Search'),
+        ],
+      ),
+    );
+  }
+}
+
+Color get onAccent => lk.light ? Colors.white : Colors.black;
+
+/// Adds a task: the quick-add editor in a sheet over the keyboard.
+Future<void> phoneAdd(BuildContext context, {String? project, String? section, Day? day, String? parent, String? label}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (c) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        child: Material(
+          color: Colors.transparent,
+          child: TaskEditor(
+            dialog: true,
+            project: project,
+            section: section,
+            day: day,
+            parent: parent,
+            label: label,
+            onClose: () => Navigator.pop(c),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void openPhoneTask(BuildContext context, String id) {
+  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PhoneTaskPage(id: id)));
+}
+
+void openPhoneList(BuildContext context, String key) {
+  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Scaffold(
+        backgroundColor: tk.ground,
+        body: SafeArea(child: PhoneList(listKey: key)),
+        floatingActionButton: FloatingActionButton(
+          backgroundColor: lk.acc,
+          foregroundColor: onAccent,
+          onPressed: () => phoneAdd(
+            context,
+            project: key.startsWith('project:') ? key.substring(8) : null,
+            label: key.startsWith('label:') ? key.substring(6) : null,
+            day: key == 'today' ? Day.today() : null,
+          ),
+          child: const Icon(Icons.add, size: 28),
+        ),
+      )));
+}
+
+/// A page title with a back arrow when it was opened from another page.
+class PhoneTitle extends StatelessWidget {
+  const PhoneTitle(this.title, {super.key, this.sub, this.actions = const []});
+  final String title;
+  final String? sub;
+  final List<Widget> actions;
+  @override
+  Widget build(BuildContext context) {
+    final canPop = Navigator.of(context).canPop();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(canPop ? 4 : 18, 10, 8, 6),
+      child: Row(children: [
+        if (canPop) IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.of(context).pop()),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: ts(size: 24, w: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (sub != null && sub!.isNotEmpty) Text(sub!, style: ts(c: tk.faint)),
+          ]),
+        ),
+        ...actions,
+        const PhoneSyncButton(),
+      ]),
+    );
+  }
+}
+
+/// Sync state as a small icon; tap to sync now. Shows the % while it runs.
+class PhoneSyncButton extends StatelessWidget {
+  const PhoneSyncButton({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: SyncService.I,
+        builder: (_, _) {
+          final sv = SyncService.I;
+          if (!sv.connected) return const SizedBox.shrink();
+          if (sv.running) {
+            final f = sv.fraction;
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, value: f, color: lk.acc)),
+                const SizedBox(width: 6),
+                Text(f == null ? '' : '${(f * 100).floor()}%', style: ts(size: 12, c: tk.sec, tab: true)),
+              ]),
+            );
+          }
+          final bad = sv.prefs.lastError != null;
+          return IconButton(
+            tooltip: bad ? sv.prefs.lastError : sv.status(),
+            icon: Icon(bad ? Icons.sync_problem : Icons.cloud_done_outlined, color: bad ? tk.danger : tk.faint),
+            onPressed: () => sv.syncNow(manual: true),
+          );
+        },
+      );
+}
+
+/// Pull down to sync.
+Widget _pull(Widget child) => RefreshIndicator(
+      color: lk.acc,
+      onRefresh: () => SyncService.I.connected ? SyncService.I.syncNow(manual: true) : Future<void>.value(),
+      child: child,
+    );
+
+/// One list (Today, Inbox, a project, a label, a filter).
+class PhoneList extends StatelessWidget {
+  const PhoneList({super.key, required this.listKey, this.root = false});
+  final String listKey;
+  final bool root;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([Store.I, Settings.I]),
+        builder: (context, _) {
+          final v = Settings.I.view(listKey);
+          final info = buildList(listKey, v);
+          final count = info.groups.fold<int>(0, (n, g) => n + g.tasks.length);
+          final items = <Widget>[];
+          for (final g in info.groups) {
+            if (g.tasks.isEmpty && info.groups.length > 1) continue;
+            if (info.groups.length > 1 || g.title.isNotEmpty) items.add(PhoneGroupHeader(g));
+            for (final t in g.tasks) {
+              items.add(PhoneTaskTile(task: t, showProject: !listKey.startsWith('project:')));
+            }
+          }
+          if (count == 0) items.add(const PhoneEmpty());
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            PhoneTitle(listTitle(listKey), sub: '$count task${count == 1 ? '' : 's'}'),
+            if (info.error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: Text(info.error!, style: ts(c: tk.danger))),
+            Expanded(child: _pull(ListView(padding: const EdgeInsets.only(bottom: 96), children: items))),
+          ]);
+        },
+      );
+}
+
+class PhoneEmpty extends StatelessWidget {
+  const PhoneEmpty({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 80),
+        child: Column(children: [
+          Icon(Icons.check_circle_outline, size: 48, color: tk.faint),
+          const SizedBox(height: 10),
+          Text('Nothing here', style: ts(c: tk.faint)),
+        ]),
+      );
+}
+
+class PhoneGroupHeader extends StatelessWidget {
+  const PhoneGroupHeader(this.g, {super.key});
+  final Group g;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tk.line))),
+        child: Row(children: [
+          Flexible(child: Text(g.title, style: ts(w: FontWeight.w700, c: g.overdue ? tk.danger : tk.text), overflow: TextOverflow.ellipsis)),
+          if (g.sub != null) ...[const SizedBox(width: 6), Flexible(child: Text(g.sub!, style: ts(c: tk.faint), overflow: TextOverflow.ellipsis))],
+          const SizedBox(width: 6),
+          Text('${g.tasks.length}', style: ts(c: tk.faint, tab: true)),
+        ]),
+      );
+}
+
+/// A task: tap to open, tap the circle to complete, swipe right to complete.
+class PhoneTaskTile extends StatelessWidget {
+  const PhoneTaskTile({super.key, required this.task, this.showProject = true});
+  final Task task;
+  final bool showProject;
+  @override
+  Widget build(BuildContext context) {
+    final t = task;
+    return Dismissible(
+      key: ValueKey('swipe-${t.id}'),
+      direction: t.done ? DismissDirection.none : DismissDirection.startToEnd,
+      background: Container(
+        color: lk.acc.withValues(alpha: 0.85),
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 24),
+        child: Icon(Icons.check, color: onAccent),
+      ),
+      confirmDismiss: (_) async {
+        toggleDone(t);
+        // The list redraws without it (or with the next repeat).
+        return false;
+      },
+      child: InkWell(
+        onTap: () => openPhoneTask(context, t.id),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tk.line.withValues(alpha: 0.6)))),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1, right: 12),
+              child: TickCircle(done: t.done, priority: t.priority, size: 20, recurring: t.due?.recurring ?? false, onTap: () => toggleDone(t)),
+            ),
+            Expanded(child: TaskSummary(task: t, compact: true, showProject: showProject, maxLines: 3)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A task's full details, as on the PC.
+class PhoneTaskPage extends StatelessWidget {
+  const PhoneTaskPage({super.key, required this.id});
+  final String id;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: tk.panel,
+        body: SafeArea(
+          child: ListenableBuilder(
+            listenable: Store.I,
+            builder: (context, _) {
+              final t = Store.I.task(id);
+              if (t == null || t.deleted) {
+                return Column(children: [
+                  const PhoneTitle('Task'),
+                  Padding(padding: const EdgeInsets.all(24), child: Text('This task was deleted.', style: ts(c: tk.faint))),
+                ]);
+              }
+              return TaskDetail(id: id, onClose: () => Navigator.of(context).maybePop());
+            },
+          ),
+        ),
+      );
+}
+
+/// Upcoming: overdue, then each day with something on it.
+class PhoneUpcoming extends StatelessWidget {
+  const PhoneUpcoming({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([Store.I, Settings.I]),
+        builder: (context, _) {
+          final today = Day.today();
+          final days = Settings.I.upcomingDays;
+          final open = Store.I.openTasks.where((t) => t.due != null).toList();
+          final overdue = open.where((t) => t.due!.date.isBefore(today)).toList()..sort((a, b) => a.due!.date.compareTo(b.due!.date));
+          final items = <Widget>[];
+          if (overdue.isNotEmpty) {
+            items.add(PhoneGroupHeader(Group('overdue', 'Overdue', overdue: true)..tasks.addAll(overdue)));
+            items.addAll(overdue.map((t) => PhoneTaskTile(task: t)));
+          }
+          final pays = contractDates(today, today.add(days));
+          for (var i = 0; i < days; i++) {
+            final d = today.add(i);
+            final list = open.where((t) => t.due!.date == d).toList()
+              ..sort((a, b) {
+                final c = (a.due!.time ?? '99').compareTo(b.due!.time ?? '99');
+                return c != 0 ? c : a.priority.compareTo(b.priority);
+              });
+            final dayPays = pays.where((c) => c.day == d).toList();
+            if (list.isEmpty && dayPays.isEmpty && i > 1) continue;
+            final g = Group('d$d', fullDayLabel(d), sub: dayLabel(d), day: d)..tasks.addAll(list);
+            items.add(PhoneGroupHeader(g));
+            for (final c in dayPays) {
+              items.add(Padding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 16, 10),
+                child: Row(children: [
+                  Icon(Icons.receipt_long_outlined, size: 18, color: tk.sec),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(c.label, style: ts(c: tk.sec))),
+                ]),
+              ));
+            }
+            items.addAll(list.map((t) => PhoneTaskTile(task: t)));
+          }
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            PhoneTitle('Upcoming', sub: 'Next $days days'),
+            Expanded(child: _pull(ListView(padding: const EdgeInsets.only(bottom: 96), children: items))),
+          ]);
+        },
+      );
+}
+
+/// Every list, project, label and filter, plus payments and settings.
+class PhoneBrowse extends StatelessWidget {
+  const PhoneBrowse({super.key});
+
+  Widget _row(BuildContext context, IconData icon, Color color, String name, {int? count, VoidCallback? onTap, int depth = 0}) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(18.0 + depth * 18, 13, 18, 13),
+          child: Row(children: [
+            Icon(icon, size: 22, color: color),
+            const SizedBox(width: 14),
+            Expanded(child: Text(name, style: ts(size: 15), overflow: TextOverflow.ellipsis)),
+            if (count != null && count > 0) Text('$count', style: ts(c: tk.faint, tab: true)),
+          ]),
+        ),
+      );
+
+  Widget _head(String t) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 4),
+        child: Text(t, style: ts(size: 12, w: FontWeight.w700, c: tk.faint)),
+      );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Store.I,
+        builder: (context, _) {
+          final s = Store.I;
+          final rows = <Widget>[
+            _row(context, Icons.inbox_outlined, const Color(0xFF4C8DFF), 'Inbox', count: countFor('inbox'), onTap: () => openPhoneList(context, 'inbox')),
+            _row(context, Icons.check_circle_outline, tk.sec, 'Completed', onTap: () => openPhoneList(context, 'completed')),
+            _row(context, Icons.receipt_long_outlined, tk.sec, 'Payments & contracts', onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => Scaffold(backgroundColor: tk.ground, body: const SafeArea(child: ContractsPage()))))),
+            _row(context, Icons.history, tk.sec, 'History', onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => Scaffold(backgroundColor: tk.ground, body: const SafeArea(child: HistoryPage()))))),
+          ];
+          final favs = [
+            ...s.projects.where((p) => p.favorite && !p.inbox && !p.archived).map((p) => ('project:${p.id}', p.name, Icons.tag, recColor(p.color))),
+            ...s.labels.where((l) => l.favorite).map((l) => ('label:${l.name}', l.name, Icons.label_outline, recColor(l.color))),
+            ...s.filters.where((f) => f.favorite).map((f) => ('filter:${f.id}', f.name, Icons.filter_alt_outlined, recColor(f.color))),
+          ];
+          if (favs.isNotEmpty) {
+            rows.add(_head('FAVOURITES'));
+            for (final f in favs) {
+              rows.add(_row(context, f.$3, f.$4, f.$2, count: countFor(f.$1), onTap: () => openPhoneList(context, f.$1)));
+            }
+          }
+          rows.add(_head('PROJECTS'));
+          void addProjects(String? parent, int depth) {
+            for (final p in s.childProjects(parent)) {
+              rows.add(_row(context, Icons.tag, recColor(p.color), p.name, count: countFor('project:${p.id}'), depth: depth, onTap: () => openPhoneList(context, 'project:${p.id}')));
+              addProjects(p.id, depth + 1);
+            }
+          }
+
+          addProjects(null, 0);
+          final labels = s.labels.toList()..sort((a, b) => a.order.compareTo(b.order));
+          if (labels.isNotEmpty) {
+            rows.add(_head('LABELS'));
+            for (final l in labels) {
+              rows.add(_row(context, Icons.label_outline, recColor(l.color), l.name, count: countFor('label:${l.name}'), onTap: () => openPhoneList(context, 'label:${l.name}')));
+            }
+          }
+          final filters = s.filters.toList()..sort((a, b) => a.order.compareTo(b.order));
+          if (filters.isNotEmpty) {
+            rows.add(_head('FILTERS'));
+            for (final f in filters) {
+              rows.add(_row(context, Icons.filter_alt_outlined, recColor(f.color), f.name, onTap: () => openPhoneList(context, 'filter:${f.id}')));
+            }
+          }
+          rows.add(_head('DOCKET'));
+          rows.add(_row(context, Icons.settings_outlined, tk.sec, 'Settings and sync', onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PhoneSettings()))));
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const PhoneTitle('Browse'),
+            Expanded(child: ListView(padding: const EdgeInsets.only(bottom: 96), children: rows)),
+          ]);
+        },
+      );
+}
+
+/// Search every task by its words (or a filter query like "p1 & today").
+class PhoneSearch extends StatefulWidget {
+  const PhoneSearch({super.key});
+  @override
+  State<PhoneSearch> createState() => _PhoneSearchState();
+}
+
+class _PhoneSearchState extends State<PhoneSearch> {
+  final q = TextEditingController();
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Store.I,
+        builder: (context, _) {
+          final text = q.text.trim();
+          final info = text.isEmpty ? null : buildList('search:$text', Settings.I.view('search'));
+          final tasks = info == null ? <Task>[] : [for (final g in info.groups) ...g.tasks];
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const PhoneTitle('Search'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+              child: Field(controller: q, hint: 'Search tasks', icon: Icons.search, onChanged: (_) => setState(() {})),
+            ),
+            Expanded(
+              child: ListView(padding: const EdgeInsets.only(bottom: 40), children: [
+                if (text.isNotEmpty && tasks.isEmpty) const PhoneEmpty(),
+                for (final t in tasks.take(300)) PhoneTaskTile(task: t),
+              ]),
+            ),
+          ]);
+        },
+      );
+}
+
+/// Phone settings: sync, the look, and where things are.
+class PhoneSettings extends StatefulWidget {
+  const PhoneSettings({super.key});
+  @override
+  State<PhoneSettings> createState() => _PhoneSettingsState();
+}
+
+class _PhoneSettingsState extends State<PhoneSettings> {
+  bool connecting = false;
+  final gid = TextEditingController(text: SyncService.I.prefs.clientId);
+  final gsecret = TextEditingController(text: SyncService.I.prefs.clientSecret);
+
+  Widget _card(String title, List<Widget> children) => Container(
+        margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: tk.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: tk.line)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: ts(size: 16, w: FontWeight.w700)),
+          const SizedBox(height: 10),
+          ...children,
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: tk.ground,
+        body: SafeArea(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([SyncService.I, Settings.I, Look.I]),
+            builder: (context, _) {
+              final sv = SyncService.I;
+              final pr = sv.prefs;
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const PhoneTitle('Settings'),
+                Expanded(
+                  child: ListView(children: [
+                    _card('Sync with your PC', [
+                      Text('Docket keeps this phone and your PC the same through your Google Drive. Only Docket\'s own hidden folder is used.', style: ts(c: tk.sec)),
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        Icon(sv.connected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined, color: sv.connected ? lk.acc : tk.faint),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(sv.connected ? '${pr.account ?? 'Connected'}\n${sv.status()}' : 'Not connected', style: ts(w: FontWeight.w600))),
+                      ]),
+                      if (sv.running) ...[const SizedBox(height: 10), const SyncProgress()],
+                      if (pr.lastError != null) ...[const SizedBox(height: 8), Text(pr.lastError!, style: ts(c: tk.danger))],
+                      if (!GoogleClient.builtIn && !sv.connected) ...[
+                        const SizedBox(height: 10),
+                        Field(controller: gid, hint: 'Google client ID', mono: true),
+                        const SizedBox(height: 6),
+                        Field(controller: gsecret, hint: 'Client secret', mono: true),
+                      ],
+                      const SizedBox(height: 12),
+                      if (sv.connected)
+                        Row(children: [
+                          Expanded(child: Btn.primary('Sync now', icon: Icons.sync, onTap: sv.running ? null : () => sv.syncNow(manual: true))),
+                          const SizedBox(width: 8),
+                          Btn('Disconnect', onTap: sv.disconnect),
+                        ])
+                      else
+                        Btn.primary(connecting ? 'Finish signing in in the browser…' : 'Connect Google Drive', icon: Icons.cloud_outlined, onTap: connecting ? null : () async {
+                          if (!GoogleClient.builtIn) {
+                            pr.clientId = gid.text.trim();
+                            pr.clientSecret = gsecret.text.trim();
+                            sv.save();
+                          }
+                          setState(() => connecting = true);
+                          try {
+                            await sv.connect();
+                            toast('Connected. Getting your tasks…');
+                          } catch (e) {
+                            toast('$e', ToastKind.error);
+                          } finally {
+                            if (mounted) setState(() => connecting = false);
+                          }
+                        }),
+                    ]),
+                    _card('Look', [
+                      Text('Colours, accent and text size, the same choices as on the PC.', style: ts(c: tk.sec)),
+                      const SizedBox(height: 10),
+                      Btn('Change the look', icon: Icons.palette_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) => Scaffold(backgroundColor: tk.ground, body: const SafeArea(child: LookPage()))))),
+                    ]),
+                    _card('Reminders', [
+                      Row(children: [
+                        Expanded(child: Text('Notifications on this phone', style: ts())),
+                        Switch(value: Settings.I.notifications, onChanged: (v) {
+                          Settings.I.notifications = v;
+                          Settings.I.save();
+                          phoneRemindersChanged();
+                        }),
+                      ]),
+                      Text('Reminders and payment alerts show even when Docket is closed.', style: ts(size: 12, c: tk.faint)),
+                    ]),
+                    _card('About', [
+                      Text('Docket ${phoneVersion()}', style: ts(c: tk.sec)),
+                    ]),
+                  ]),
+                ),
+              ]);
+            },
+          ),
+        ),
+      );
+}
+
+/// Set by main.dart: the version, and what to do when reminders change.
+String Function() phoneVersion = () => 'dev';
+void Function() phoneRemindersChanged = () {};
+
+/// Ticks when the day changes so "Today" moves on.
+class DayTicker {
+  static Timer? _t;
+  static void start() {
+    _t?.cancel();
+    var day = Day.today();
+    _t = Timer.periodic(const Duration(minutes: 1), (_) {
+      final now = Day.today();
+      if (now != day) {
+        day = now;
+        Store.I.refresh();
+      }
+    });
+  }
+}

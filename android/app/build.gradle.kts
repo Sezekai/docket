@@ -12,10 +12,11 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Needed by the scheduled reminders (flutter_local_notifications).
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.sezekai.docket"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,11 +30,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // Releases are signed with Docket's own key (kept as a GitHub secret), so each
+    // new version installs over the last one and keeps the phone's tasks.
+    // Without the key (a local build) the debug key is used.
+    val ks = System.getenv("DOCKET_KEYSTORE")
+    signingConfigs {
+        if (ks != null && file(ks).exists()) {
+            create("docket") {
+                storeFile = file(ks)
+                storePassword = System.getenv("DOCKET_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("DOCKET_KEY_ALIAS") ?: "docket"
+                keyPassword = System.getenv("DOCKET_KEY_PASSWORD") ?: System.getenv("DOCKET_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (ks != null && file(ks).exists()) signingConfigs.getByName("docket") else signingConfigs.getByName("debug")
         }
     }
 }
@@ -46,4 +60,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

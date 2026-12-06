@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/platform.dart';
 import 'look.dart';
 
 Tokens get tk => Look.I.t;
@@ -962,8 +963,12 @@ class ToastLayer extends StatelessWidget {
       listenable: Toasts.I,
       builder: (_, _) => Positioned(
         right: 16,
-        bottom: 52,
-        child: Column(
+        left: isPhone ? 16 : null,
+        // On the phone: above the bottom bar and the add button.
+        bottom: isPhone ? 150 : 52,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             for (final t in Toasts.I.items)
@@ -1007,6 +1012,7 @@ class ToastLayer extends StatelessWidget {
                 ),
               ),
           ],
+        ),
         ),
       ),
     );

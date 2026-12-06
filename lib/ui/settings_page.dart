@@ -5,6 +5,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/sync.dart';
+import '../core/sync_service.dart';
 import '../core/backup.dart';
 import '../core/jobs.dart';
 import '../core/log.dart';
@@ -74,14 +76,14 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([cfg, st, Jobs.I]),
+      listenable: Listenable.merge([cfg, st, Jobs.I, SyncService.I]),
       builder: (context, _) => Container(
         color: tk.ground,
         child: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 40), children: [
           PageHeader('Settings', 'Changes apply straight away'),
           LayoutBuilder(builder: (context, box) {
             final two = box.maxWidth > 1100;
-            final left = [_general(), _reminders(), _importExport()];
+            final left = [_sync(), _general(), _reminders(), _importExport()];
             final right = [_storage(), _reset()];
             if (!two) return Column(children: [...left, ...right]);
             return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -93,6 +95,77 @@ class _SettingsPageState extends State<SettingsPage> {
         ]),
       ),
     );
+  }
+
+  final gid = TextEditingController(text: SyncService.I.prefs.clientId);
+  final gsecret = TextEditingController(text: SyncService.I.prefs.clientSecret);
+  bool connecting = false;
+
+  Widget _sync() {
+    final sv = SyncService.I;
+    final pr = sv.prefs;
+    final needClient = !GoogleClient.builtIn;
+    return _section('Sync', 'Keeps Docket the same on your PC and phone through your Google Drive. Only Docket\'s own hidden Drive folder is used: it can\'t see your other files.', [
+      Row(children: [
+        Icon(sv.connected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined, size: 20 * sc, color: sv.connected ? lk.acc : tk.faint),
+        const SizedBox(width: 8),
+        Expanded(child: Text(sv.connected ? 'Connected${pr.account == null ? '' : ' as ${pr.account}'} · ${sv.status()}' : 'Not connected', style: ts(w: FontWeight.w600))),
+        if (sv.connected) ...[
+          Btn('Sync now', icon: Icons.sync, onTap: sv.running ? null : () => sv.syncNow(manual: true)),
+          const SizedBox(width: 8),
+          Btn.ghost('Disconnect', onTap: () {
+            sv.disconnect();
+            toast('Sync is off on this device. Nothing was deleted.');
+          }),
+        ] else
+          Btn.primary(connecting ? 'Waiting for the browser…' : 'Connect Google Drive', icon: Icons.cloud_outlined, onTap: connecting ? null : () async {
+            if (needClient) {
+              pr.clientId = gid.text.trim();
+              pr.clientSecret = gsecret.text.trim();
+              sv.save();
+            }
+            setState(() => connecting = true);
+            try {
+              await sv.connect();
+              toast('Connected to Google Drive');
+            } catch (e) {
+              toast('$e', ToastKind.error);
+            } finally {
+              if (mounted) setState(() => connecting = false);
+            }
+          }),
+      ]),
+      if (sv.running) ...[
+        const SizedBox(height: 8),
+        SyncProgress(),
+      ],
+      if (pr.lastError != null) ...[
+        const SizedBox(height: 6),
+        Text(pr.lastError!, style: ts(size: 12, c: tk.danger)),
+      ] else if (pr.lastResult.isNotEmpty && sv.connected) ...[
+        const SizedBox(height: 6),
+        Text('Last sync: ${pr.lastResult}', style: ts(size: 12, c: tk.faint)),
+      ],
+      if (sv.connected) ...[
+        const SizedBox(height: 4),
+        FormRow('Check for changes', Seg<int>(value: pr.intervalMin, items: const [(1, 'Every minute'), (5, 'Every 5 min'), (15, 'Every 15 min')], onChanged: (v) {
+          pr.intervalMin = v;
+          sv.save();
+          sv.start(st);
+        })),
+        Text('Changes made here are sent a few seconds after you make them. Attachment files stay on the device they were added on for now.', style: ts(size: 12, c: tk.faint)),
+      ],
+      if (needClient && !sv.connected) ...[
+        const SizedBox(height: 10),
+        Text('Docket\'s Google sign-in details', style: ts(w: FontWeight.w600)),
+        const SizedBox(height: 4),
+        Text('This copy of Docket was built without them. Paste the client ID and secret of the "Desktop app" OAuth client from your Google Cloud project.', style: ts(size: 12, c: tk.sec)),
+        const SizedBox(height: 6),
+        Field(controller: gid, hint: 'Client ID (….apps.googleusercontent.com)', mono: true),
+        const SizedBox(height: 6),
+        Field(controller: gsecret, hint: 'Client secret', mono: true),
+      ],
+    ]);
   }
 
   Widget _general() => _section('General', 'How dates read and where Docket opens', [
