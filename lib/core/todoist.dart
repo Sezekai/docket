@@ -44,7 +44,7 @@ String tdId(Object? id) => 'td:$id';
 /// projects, sections, labels, filters, comments, attachments, reminders and
 /// the activity log), and later the data-export ZIP for older history.
 class TodoistImporter {
-  TodoistImporter(this.store, {this.token});
+  TodoistImporter(this.store, {this.token, String? base}) : _base = base ?? 'https://api.todoist.com/api/v1';
   final Store store;
   final String? token;
   final ImportReport report = ImportReport();
@@ -53,7 +53,7 @@ class TodoistImporter {
   /// Todoist id → Docket id for projects (Todoist's Inbox becomes Docket's).
   final Map<String, String> _proj = {};
 
-  static const _base = 'https://api.todoist.com/api/v1';
+  final String _base;
 
   // ---------------- HTTP ----------------
 
@@ -63,20 +63,21 @@ class TodoistImporter {
   }
 
   Future<Object?> _post(String path, Map<String, String> form) async {
-    return _send(() async {
-      final r = await _http.postUrl(Uri.parse('$_base$path'));
-      r.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
-      r.write(form.entries.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&'));
-      return r;
-    });
+    final body = form.entries.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&');
+    return _send(() => _http.postUrl(Uri.parse('$_base$path')), body: body);
   }
 
-  Future<Object?> _send(Future<HttpClientRequest> Function() open) async {
+  Future<Object?> _send(Future<HttpClientRequest> Function() open, {String? body}) async {
     for (var attempt = 0;; attempt++) {
       final req = await open();
+      // Every header goes on before any of the body is written.
       req.headers.set('Authorization', 'Bearer $token');
+      if (body != null) {
+        req.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
+        req.write(body);
+      }
       final res = await req.close().timeout(const Duration(seconds: 60));
-      final body = await res.transform(utf8.decoder).join();
+      final text = await res.transform(utf8.decoder).join();
       if (res.statusCode == 429 && attempt < 5) {
         final wait = int.tryParse(res.headers.value('retry-after') ?? '') ?? 30;
         AppLog.I.info('Todoist asked to slow down; waiting $wait s');
@@ -91,9 +92,9 @@ class TodoistImporter {
         continue;
       }
       if (res.statusCode >= 400) {
-        throw Exception('Todoist answered ${res.statusCode}: ${body.length > 200 ? body.substring(0, 200) : body}');
+        throw Exception('Todoist answered ${res.statusCode}: ${text.length > 200 ? text.substring(0, 200) : text}');
       }
-      return body.isEmpty ? null : jsonDecode(body);
+      return text.isEmpty ? null : jsonDecode(text);
     }
   }
 

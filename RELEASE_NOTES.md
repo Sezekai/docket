@@ -1,3 +1,7 @@
+## Docket 1.0.2
+
+- Fixed: importing from Todoist failed straight away with "HTTP headers are not mutable". The whole import is now tested against a pretend Todoist before each release.
+
 ## Docket 1.0.1
 
 - On a narrow window (or with a task open beside a list), a screen's buttons move onto their own line under the title instead of squeezing it.
