@@ -101,7 +101,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  child: Row(children: [
+                  child: fitBar([
                     Expanded(
                       child: Field(
                         hint: 'Search the history',

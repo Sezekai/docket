@@ -8,11 +8,14 @@ import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/dates.dart';
+import '../core/jobs.dart' show formatDuration;
 import '../core/model.dart';
 import '../core/paths.dart';
 import '../core/quickadd.dart';
 import '../core/settings.dart';
+import '../core/platform.dart';
 import '../core/store.dart';
+import '../core/sync_service.dart';
 import 'look.dart';
 import 'widgets.dart';
 
@@ -73,6 +76,8 @@ String money(double v, String cur) {
 void completeTask(Task t) {
   final recurring = t.due?.recurring ?? false;
   st.complete(t);
+  // On the phone, no popup: undo is in History if needed.
+  if (isPhone) return;
   final nt = st.task(t.id)!;
   toastAction(
     recurring && !nt.done ? '"${t.title}" done · next ${dueText(nt.due!, withTime: false)}' : '"${t.title}" completed',
@@ -394,6 +399,7 @@ class PageHeader extends StatelessWidget {
   final List<Widget>? trailing;
   @override
   Widget build(BuildContext context) {
+    if (isPhone) return _phone(context);
     // Like Todoist: the page's buttons sit along the top on the right, then the
     // big title (with its count underneath) lines up with the list below it,
     // with a clear gap above and below.
@@ -402,7 +408,7 @@ class PageHeader extends StatelessWidget {
       child: SizedBox(
         height: lk.hControl + 4,
         child: trailing == null
-            ? null
+            ? const Row(children: [Spacer(), HeaderSyncButton()])
             : Row(children: [
                 const Spacer(),
                 Flexible(
@@ -410,7 +416,7 @@ class PageHeader extends StatelessWidget {
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     reverse: true,
-                    child: Row(mainAxisSize: MainAxisSize.min, children: trailing!),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [...trailing!, const SizedBox(width: 6), const HeaderSyncButton()]),
                   ),
                 ),
               ]),
@@ -434,6 +440,117 @@ class PageHeader extends StatelessWidget {
       if (maxWidth == null) head else Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth! + 32), child: head)),
     ]);
   }
+}
+
+extension on PageHeader {
+  /// The phone: a back arrow when there's somewhere to go back to, the title
+  /// (wrapping, never cut off), the sync button, and the page's buttons
+  /// underneath, wrapping onto more lines rather than scrolling sideways.
+  Widget _phone(BuildContext context) {
+    final canPop = Navigator.of(context).canPop();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(canPop ? 4 : 18, 8, 8, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          if (canPop) IconButton(icon: Icon(Icons.arrow_back, color: tk.text), iconSize: 24, onPressed: () => Navigator.of(context).maybePop()),
+          if (leading != null) ...[leading!, const SizedBox(width: 10)],
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: ts(size: 24, w: FontWeight.w700), maxLines: 2, overflow: TextOverflow.ellipsis),
+              if (desc.isNotEmpty) Text(desc, style: ts(c: tk.faint)),
+            ]),
+          ),
+          const HeaderSyncButton(),
+        ]),
+        if (trailing != null && trailing!.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(canPop ? 12 : 0, 8, 8, 0),
+            child: Wrap(spacing: 8, runSpacing: 8, children: trailing!),
+          ),
+      ]),
+    );
+  }
+}
+
+/// A row of filters/search that fits any screen: on the PC a plain row; on
+/// the phone the stretchy parts (like search) get a full line each and the
+/// rest wrap onto as many lines as they need. Never scrolls sideways.
+Widget fitBar(List<Widget> kids) {
+  if (!isPhone) return Row(children: kids);
+  final lines = <Widget>[];
+  var wrap = <Widget>[];
+  void flush() {
+    if (wrap.isNotEmpty) lines.add(Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: wrap));
+    wrap = [];
+  }
+
+  for (final k in kids) {
+    if (k is SizedBox && k.child == null) continue;
+    if (k is Expanded || k is Flexible) {
+      flush();
+      lines.add((k as Flexible).child);
+    } else {
+      wrap.add(k);
+    }
+  }
+  flush();
+  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    for (var i = 0; i < lines.length; i++) ...[if (i > 0) const SizedBox(height: 8), lines[i]],
+  ]);
+}
+
+/// What the sync button does when sync isn't set up (the phone opens its Settings tab).
+VoidCallback openSyncSettings = () {};
+
+/// Sync, top right of every page: its state at a glance, tap to sync now.
+/// While it runs: a ring with the %, and the time taken and left on hover.
+class HeaderSyncButton extends StatelessWidget {
+  const HeaderSyncButton({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: SyncService.I,
+        builder: (_, _) {
+          final sv = SyncService.I;
+          final box = isPhone ? 44.0 : lk.hControl;
+          final icon = isPhone ? 24.0 : 18 * sc;
+          if (sv.running) {
+            final f = sv.fraction;
+            final left = sv.timeLeft;
+            return Tooltip(
+              message: '${sv.detail}\n${formatDuration(sv.elapsed)} gone${left == null ? '' : ' · ${formatDuration(left)} left'}',
+              child: SizedBox(
+                height: box,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    SizedBox(width: icon - 4, height: icon - 4, child: CircularProgressIndicator(strokeWidth: 2.4, value: f, color: lk.acc)),
+                    const SizedBox(width: 6),
+                    Text(f == null ? '…' : '${(f * 100).floor()}%', style: ts(c: tk.sec, tab: true)),
+                  ]),
+                ),
+              ),
+            );
+          }
+          final bad = sv.connected && sv.prefs.lastError != null;
+          final tip = !sv.connected ? 'Sync is off. Tap to set it up.' : (bad ? sv.prefs.lastError! : '${sv.status()} · tap to sync now');
+          return Tooltip(
+            message: tip,
+            child: InkResponse(
+              radius: box / 2,
+              onTap: () => sv.connected ? sv.syncNow(manual: true) : openSyncSettings(),
+              child: SizedBox(
+                width: box,
+                height: box,
+                child: Icon(
+                  !sv.connected ? Icons.cloud_off_outlined : (bad ? Icons.sync_problem : Icons.cloud_done_outlined),
+                  size: icon,
+                  color: bad ? tk.danger : (sv.connected ? tk.sec : tk.faint),
+                ),
+              ),
+            ),
+          );
+        },
+      );
 }
 
 /// Section heading inside a page.
@@ -463,7 +580,17 @@ class FormRow extends StatelessWidget {
   final Widget child;
   final double labelWidth;
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => isPhone
+      // On the phone the label goes above, so the control gets the full width.
+      ? Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(label, style: ts(c: tk.sec)),
+            const SizedBox(height: 4),
+            Align(alignment: Alignment.centerLeft, child: child),
+          ]),
+        )
+      : Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,

@@ -95,7 +95,13 @@ class Nav extends ChangeNotifier {
     _restore(_forward.removeLast());
   }
 
+  /// On the phone, pages open on top of each other instead (set by the phone app).
+  void Function(String id)? phoneTask;
+  void Function(String key)? phoneList;
+  void Function(PageId p)? phonePage;
+
   void go(PageId p) {
+    if (phonePage != null) return phonePage!(p);
     if (p == page) return;
     _remember();
     page = p;
@@ -104,6 +110,7 @@ class Nav extends ChangeNotifier {
   }
 
   void openList(String key) {
+    if (phoneList != null) return phoneList!(key);
     _remember();
     page = PageId.tasks;
     list = key;
@@ -112,6 +119,7 @@ class Nav extends ChangeNotifier {
   }
 
   void openTask(String? id, {bool wide = false}) {
+    if (phoneTask != null && id != null) return phoneTask!(id);
     if (task != id) _remember();
     task = id;
     taskWide = wide && id != null;

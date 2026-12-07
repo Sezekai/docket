@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/platform.dart';
 import '../core/paths.dart';
 import 'common.dart';
 import 'look.dart';
@@ -12,7 +13,10 @@ import 'widgets.dart';
 
 /// Appearance: themes, colours, accent, font, corners, density (DESIGN.md "Appearance").
 class LookPage extends StatefulWidget {
-  const LookPage({super.key});
+  const LookPage({super.key, this.embedded = false});
+
+  /// Just the settings (no page heading), for the phone's Settings tab.
+  final bool embedded;
   @override
   State<LookPage> createState() => _LookPageState();
 }
@@ -22,6 +26,23 @@ class _LookPageState extends State<LookPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (isPhone || widget.embedded) {
+      // The phone: one column, everything full width. The whole app is the preview.
+      return ListenableBuilder(
+        listenable: L,
+        builder: (context, _) {
+          final parts = [_themes(fill: false), _background(), _accent(), _font(), _shape(), _reset()];
+          if (widget.embedded) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: parts);
+          return Container(
+            color: tk.ground,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const PageHeader('Appearance', 'Colours, accent, font and sizes'),
+              Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 40), children: parts)),
+            ]),
+          );
+        },
+      );
+    }
     return ListenableBuilder(
       listenable: L,
       builder: (context, _) => Container(
@@ -70,15 +91,29 @@ class _LookPageState extends State<LookPage> {
         Container(width: 22, height: 22, decoration: BoxDecoration(gradient: LinearGradient(colors: s.accent.length == 1 ? [s.accent.first, s.accent.first] : s.accent))),
       ]);
 
-  Widget _themes() {
+  /// A row on the PC; on the phone the parts wrap onto more lines instead of running off the side.
+  Widget _flow(List<Widget> kids) =>
+      isPhone ? Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: kids) : Row(children: kids);
+
+  Widget _reset() => Align(
+        alignment: Alignment.centerLeft,
+        child: Btn('Reset to default', kind: BtnKind.dangerGhost, onTap: () async {
+          if (await confirm(context, 'Reset the look?', 'Back to the default colours, font and sizes. Saved themes stay.', confirmLabel: 'Reset', danger: true)) {
+            L.resetToDefault();
+          }
+        }),
+      );
+
+  Widget _themeList(bool fill, List<Widget> kids) => fill ? Expanded(child: ListView(children: kids)) : Column(children: kids);
+
+  Widget _themes({bool fill = true}) {
     final all = [ThemeSpec.defaults(), ...L.saved];
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 0, 12),
+      margin: fill ? const EdgeInsets.fromLTRB(12, 0, 0, 12) : const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(color: tk.panel, borderRadius: BorderRadius.circular(lk.rPanel), border: Border.all(color: tk.line)),
       child: Column(children: [
         Padding(padding: const EdgeInsets.all(12), child: Row(children: [Text('Themes', style: ts(w: FontWeight.w700))])),
-        Expanded(
-          child: ListView(children: [
+        _themeList(fill, [
             for (final s in all)
               Hoverable(
                 builder: (h) {
@@ -104,7 +139,7 @@ class _LookPageState extends State<LookPage> {
                             Text('${s.font}${edited ? ' · edited' : ''}', style: ts(size: 12, c: tk.faint)),
                           ]),
                         ),
-                        if (!isDefault && h)
+                        if (!isDefault && (h || isPhone))
                           Builder(
                             builder: (b) => IconBtn(Icons.more_horiz, size: 15, box: 24, onTap: () async {
                               final r = await menuAt(b, [
@@ -145,7 +180,6 @@ class _LookPageState extends State<LookPage> {
                 },
               ),
           ]),
-        ),
         Padding(
           padding: const EdgeInsets.all(8),
           child: Wrap(spacing: 6, runSpacing: 6, children: [
@@ -314,7 +348,7 @@ class _LookPageState extends State<LookPage> {
           ),
       ]),
       const SizedBox(height: 12),
-      Row(children: [
+      _flow([
         Text('Colours', style: ts(c: tk.sec)),
         const SizedBox(width: 12),
         for (var i = 0; i < cur.accent.length; i++) ...[
@@ -328,18 +362,18 @@ class _LookPageState extends State<LookPage> {
         ],
         if (cur.accent.length < 4) IconBtn(Icons.add, tooltip: 'Add a colour', onTap: () => L.edit((c) => c.accent.add(c.accent.last))),
         const SizedBox(width: 16),
-        Container(width: 140, height: 22, decoration: BoxDecoration(gradient: lk.grad, borderRadius: BorderRadius.circular(lk.rControl))),
+        Container(width: isPhone ? 120 : 140, height: 22, decoration: BoxDecoration(gradient: lk.grad, borderRadius: BorderRadius.circular(lk.rControl))),
       ]),
       FormRow('Direction', Row(children: [
         Expanded(child: Slider(value: cur.angle, min: 0, max: 360, divisions: 72, onChanged: (v) => L.edit((c) => c.angle = v))),
         SizedBox(width: 50, child: Text('${cur.angle.round()}°', style: ts(tab: true))),
       ])),
-      FormRow('Text on it', Row(children: [
+      FormRow('Text on it', _flow([
         Seg<String>(value: cur.onAccent, items: const [('auto', 'Auto'), ('dark', 'Dark'), ('light', 'Light')], onChanged: (v) => L.edit((c) => c.onAccent = v)),
         const SizedBox(width: 12),
         Text('Contrast ${L.onAccContrast.toStringAsFixed(1)}${L.onAccContrast < 4.5 ? ' · below 4.5, may be hard to read' : ''}', style: ts(size: 12, c: L.onAccContrast < 4.5 ? tk.warn : tk.faint)),
       ])),
-      FormRow('Outline', Row(children: [
+      FormRow('Outline', _flow([
         _colourBox(lk.outline, () async {
           final r = await pickColour(context, lk.outline, 'Outline colour');
           if (r != null) L.edit((c) => c.outlineColour = colorHex(r));
@@ -347,9 +381,11 @@ class _LookPageState extends State<LookPage> {
         const SizedBox(width: 8),
         Btn.ghost('Use the accent', dense: true, onTap: () => L.edit((c) => c.outlineColour = '')),
         const SizedBox(width: 12),
-        Text('Width', style: ts(c: tk.sec)),
-        SizedBox(width: 160, child: Slider(value: cur.outlineWidth, min: 1, max: 4, divisions: 3, onChanged: (v) => L.edit((c) => c.outlineWidth = v))),
-        Text('${cur.outlineWidth.round()} px', style: ts(tab: true)),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('Width', style: ts(c: tk.sec)),
+          SizedBox(width: 160, child: Slider(value: cur.outlineWidth, min: 1, max: 4, divisions: 3, onChanged: (v) => L.edit((c) => c.outlineWidth = v))),
+          Text('${cur.outlineWidth.round()} px', style: ts(tab: true)),
+        ]),
       ])),
       FormRow('Highlight', Row(children: [
         _colourBox(lk.highlight, () async {
@@ -382,7 +418,8 @@ class _LookPageState extends State<LookPage> {
         );
     return _card('Font', [
       for (final f in bundledFonts) fontRow(f, 'built in'),
-      for (final f in systemFonts) fontRow(f, Platform.isWindows ? 'on this computer, if installed' : 'Windows only'),
+      if (!isPhone)
+        for (final f in systemFonts) fontRow(f, Platform.isWindows ? 'on this computer, if installed' : 'Windows only'),
       for (final f in L.addedFonts.keys) fontRow(f, 'added'),
       const SizedBox(height: 8),
       Row(children: [
@@ -428,13 +465,17 @@ class _LookPageState extends State<LookPage> {
               c.rPanel = e.value.$2;
             })),
       ])),
-      FormRow('Controls', Row(children: [
-        SizedBox(width: 200, child: Slider(value: cur.rControl, min: 0, max: 16, divisions: 16, onChanged: (v) => L.edit((c) => c.rControl = v))),
-        Text('${cur.rControl.round()} px', style: ts(tab: true)),
+      FormRow('Controls', _flow([
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(width: 200, child: Slider(value: cur.rControl, min: 0, max: 16, divisions: 16, onChanged: (v) => L.edit((c) => c.rControl = v))),
+          Text('${cur.rControl.round()} px', style: ts(tab: true)),
+        ]),
         const SizedBox(width: 16),
-        Text('Panels', style: ts(c: tk.sec)),
-        SizedBox(width: 200, child: Slider(value: cur.rPanel, min: 0, max: 24, divisions: 24, onChanged: (v) => L.edit((c) => c.rPanel = v))),
-        Text('${cur.rPanel.round()} px', style: ts(tab: true)),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('Panels', style: ts(c: tk.sec)),
+          SizedBox(width: 200, child: Slider(value: cur.rPanel, min: 0, max: 24, divisions: 24, onChanged: (v) => L.edit((c) => c.rPanel = v))),
+          Text('${cur.rPanel.round()} px', style: ts(tab: true)),
+        ]),
       ])),
       FormRow('Density', Wrap(spacing: 6, children: [
         for (final e in densityPresets.entries) Pill(e.key, active: dens() == e.key, onTap: () => L.edit((c) {
@@ -442,12 +483,16 @@ class _LookPageState extends State<LookPage> {
               c.hRow = e.value.$2;
             })),
       ])),
-      FormRow('Heights', Row(children: [
-        SizedBox(width: 200, child: Slider(value: cur.hControl, min: 24, max: 44, divisions: 20, onChanged: (v) => L.edit((c) => c.hControl = v))),
-        Text('controls ${cur.hControl.round()} px', style: ts(tab: true)),
+      FormRow('Heights', _flow([
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(width: 200, child: Slider(value: cur.hControl, min: 24, max: 44, divisions: 20, onChanged: (v) => L.edit((c) => c.hControl = v))),
+          Text('controls ${cur.hControl.round()} px', style: ts(tab: true)),
+        ]),
         const SizedBox(width: 16),
-        SizedBox(width: 200, child: Slider(value: cur.hRow, min: 20, max: 40, divisions: 20, onChanged: (v) => L.edit((c) => c.hRow = v))),
-        Text('rows ${cur.hRow.round()} px', style: ts(tab: true)),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(width: 200, child: Slider(value: cur.hRow, min: 20, max: 40, divisions: 20, onChanged: (v) => L.edit((c) => c.hRow = v))),
+          Text('rows ${cur.hRow.round()} px', style: ts(tab: true)),
+        ]),
       ])),
       FormRow('Buttons', Seg<String>(value: cur.buttons, items: const [('flat', 'Flat'), ('glow', 'Glow')], onChanged: (v) => L.edit((c) => c.buttons = v))),
     ]);

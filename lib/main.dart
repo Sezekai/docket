@@ -27,8 +27,11 @@ import 'core/sync_service.dart';
 import 'core/win_screen.dart';
 import 'ui/app.dart';
 import 'ui/app_icon.dart';
-import 'ui/common.dart' show toggleDone;
+import 'ui/common.dart' show toggleDone, openSyncSettings;
 import 'ui/look.dart';
+import 'ui/look_page.dart';
+import 'ui/contracts_page.dart';
+import 'ui/history_page.dart';
 import 'ui/phone.dart';
 import 'ui/phone_alerts.dart';
 import 'ui/quick_add.dart';
@@ -123,7 +126,7 @@ Future<void> main(List<String> args) async {
     // The phone app on a computer (for tests): a phone-shaped window.
     await windowManager.ensureInitialized();
     await windowManager.waitUntilReadyToShow(
-        WindowOptions(size: const Size(412, 892), title: 'Docket (phone)', backgroundColor: Look.I.t.ground), () async {
+        WindowOptions(size: Size(412, double.tryParse(Platform.environment['DOCKET_PHONE_H'] ?? '') ?? 892), title: 'Docket (phone)', backgroundColor: Look.I.t.ground), () async {
       await windowManager.show();
     });
   }
@@ -172,6 +175,7 @@ Future<void> main(List<String> args) async {
       await _startPhone();
       return;
     }
+    openSyncSettings = () => Nav.I.go(PageId.settings);
     if (!safeMode) unawaited(Reminders.I.start());
     AppIcon.I.start();
     Timer.periodic(const Duration(minutes: 30), (_) => Store.I.dailyBackup(AppPaths.I.backups));
@@ -552,9 +556,14 @@ Future<void> _runPhoneSelftest() async {
       await SyncService.I.syncNow();
       check(SyncEngine(Store.I).unsent == 0, 'the phone sent its changes');
     }
-    navKey.currentState!.push(MaterialPageRoute<void>(builder: (_) => const PhoneSettings()));
+    PhoneHomeState.live!.go(4);
     await _screenshot('phone-settings');
-    navKey.currentState!.pop();
+    PhoneHomeState.live!.go(0);
+    for (final (name, page) in [('history', const HistoryPage()), ('payments', const ContractsPage()), ('look', const LookPage())]) {
+      navKey.currentState!.push(MaterialPageRoute<void>(builder: (_) => Scaffold(backgroundColor: Look.I.t.ground, body: SafeArea(child: page))));
+      await _screenshot('phone-$name');
+      navKey.currentState!.pop();
+    }
     Store.I.reload();
     check(Store.I.task(t.id)!.done, 'reading back from the disk keeps everything');
   } catch (e, st) {

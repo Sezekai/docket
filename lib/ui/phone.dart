@@ -56,6 +56,27 @@ class PhoneHomeState extends State<PhoneHome> with WidgetsBindingObserver {
     live = this;
     WidgetsBinding.instance.addObserver(this);
     openTaskFromToast = (id) => openPhoneTask(context, id);
+    // Links inside shared screens (History, task details) open phone pages.
+    Nav.I.phoneTask = (id) => openPhoneTask(navKey.currentContext ?? context, id);
+    Nav.I.phoneList = (key) => openPhoneList(navKey.currentContext ?? context, key);
+    Nav.I.phonePage = (p) {
+      final ctx = navKey.currentContext ?? context;
+      switch (p) {
+        case PageId.payments:
+          Navigator.of(ctx).push(MaterialPageRoute<void>(builder: (_) => Scaffold(backgroundColor: tk.ground, body: const SafeArea(child: ContractsPage()))));
+        case PageId.history:
+          Navigator.of(ctx).push(MaterialPageRoute<void>(builder: (_) => Scaffold(backgroundColor: tk.ground, body: const SafeArea(child: HistoryPage()))));
+        case PageId.settings || PageId.look:
+          Navigator.of(ctx).popUntil((r) => r.isFirst);
+          go(4);
+        default:
+          break;
+      }
+    };
+    openSyncSettings = () {
+      Navigator.of(navKey.currentContext ?? context).popUntil((r) => r.isFirst);
+      go(4);
+    };
   }
 
   @override
@@ -88,11 +109,12 @@ class PhoneHomeState extends State<PhoneHome> with WidgetsBindingObserver {
       const PhoneUpcoming(),
       const PhoneBrowse(),
       const PhoneSearch(),
+      const PhoneSettings(),
     ];
     return Scaffold(
       backgroundColor: tk.ground,
       body: SafeArea(bottom: false, child: IndexedStack(index: tab, children: pages)),
-      floatingActionButton: tab == 3
+      floatingActionButton: tab >= 3
           ? null
           : FloatingActionButton(
               backgroundColor: lk.acc,
@@ -111,6 +133,7 @@ class PhoneHomeState extends State<PhoneHome> with WidgetsBindingObserver {
           NavigationDestination(icon: const Icon(Icons.date_range_outlined), selectedIcon: Icon(Icons.date_range, color: lk.acc), label: 'Upcoming'),
           NavigationDestination(icon: const Icon(Icons.menu_open), selectedIcon: Icon(Icons.menu_open, color: lk.acc), label: 'Browse'),
           NavigationDestination(icon: const Icon(Icons.search), selectedIcon: Icon(Icons.search, color: lk.acc), label: 'Search'),
+          NavigationDestination(icon: const Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings, color: lk.acc), label: 'Settings'),
         ],
       ),
     );
@@ -188,7 +211,7 @@ class PhoneTitle extends StatelessWidget {
           ]),
         ),
         ...actions,
-        const PhoneSyncButton(),
+        const HeaderSyncButton(),
       ]),
     );
   }
@@ -411,7 +434,7 @@ class PhoneBrowse extends StatelessWidget {
   Widget _row(BuildContext context, IconData icon, Color color, String name, {int? count, VoidCallback? onTap, int depth = 0}) => InkWell(
         onTap: onTap,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(18.0 + depth * 18, 13, 18, 13),
+          padding: EdgeInsets.fromLTRB(18.0 + depth * 18, 7, 18, 7),
           child: Row(children: [
             Icon(icon, size: 22, color: color),
             const SizedBox(width: 14),
@@ -473,8 +496,6 @@ class PhoneBrowse extends StatelessWidget {
               rows.add(_row(context, Icons.filter_alt_outlined, recColor(f.color), f.name, onTap: () => openPhoneList(context, 'filter:${f.id}')));
             }
           }
-          rows.add(_head('DOCKET'));
-          rows.add(_row(context, Icons.settings_outlined, tk.sec, 'Settings and sync', onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PhoneSettings()))));
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const PhoneTitle('Browse'),
             Expanded(child: ListView(padding: const EdgeInsets.only(bottom: 96), children: rows)),
@@ -593,12 +614,6 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                           }
                         }),
                     ]),
-                    _card('Look', [
-                      Text('Colours, accent and text size, the same choices as on the PC.', style: ts(c: tk.sec)),
-                      const SizedBox(height: 10),
-                      Btn('Change the look', icon: Icons.palette_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                          builder: (_) => Scaffold(backgroundColor: tk.ground, body: const SafeArea(child: LookPage()))))),
-                    ]),
                     _card('Reminders', [
                       Row(children: [
                         Expanded(child: Text('Notifications on this phone', style: ts())),
@@ -610,6 +625,11 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                       ]),
                       Text('Reminders and payment alerts show even when Docket is closed.', style: ts(size: 12, c: tk.faint)),
                     ]),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                      child: Text('Appearance', style: ts(size: 18, w: FontWeight.w700)),
+                    ),
+                    const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: LookPage(embedded: true)),
                     _card('About', [
                       Text('Docket ${phoneVersion()}', style: ts(c: tk.sec)),
                     ]),

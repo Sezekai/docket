@@ -1,3 +1,17 @@
+# 1.3.2
+
+Phone:
+- Settings has its own tab at the bottom, with Sync, Reminders and all the Appearance settings in one place.
+- Appearance fits the screen: one column, with rows wrapping instead of running off the side. Fonts that only exist on Windows aren't listed.
+- Browse rows are about 30% shorter.
+- Task pages: the project and section show in full, with a back arrow and bigger icons, more space around the edges and bigger touch targets. The clear (×) buttons show without needing hover.
+- Ticking a task off no longer shows an Undo popup (History still has it).
+- History, Payments and other pages fit the phone: a back arrow, filters that wrap onto more lines, payment tiles two to a line, and no sideways scrolling. Links in History open the task as its own page, and a payment opens as its own page.
+- Buttons and controls are never smaller than a comfortable touch target.
+
+PC:
+- A sync button at the top right of every page, like the phone's: it shows the sync state, syncs when clicked, and shows a ring with the % while it runs (hover for the time taken and left). If sync isn't set up, it opens Settings.
+
 # 1.3.1
 
 - Docket's Google sign-in is now built in: Settings → Sync → Connect Google Drive works straight away, on the PC and the phone.

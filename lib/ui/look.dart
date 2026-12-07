@@ -261,8 +261,9 @@ class Look extends ChangeNotifier {
   double get rControl => cur.rControl;
   double get rPanel => cur.rPanel;
   /// Control and row heights grow with the text size, so bigger text never looks cramped.
-  double get hControl => cur.hControl * cur.fontSize / 13;
-  double get hRow => cur.hRow * cur.fontSize / 13;
+  // On the phone, controls are never smaller than a comfortable touch target.
+  double get hControl => (isPhone ? math.max(cur.hControl, 34.0) : cur.hControl) * cur.fontSize / 13;
+  double get hRow => (isPhone ? math.max(cur.hRow, 30.0) : cur.hRow) * cur.fontSize / 13;
   String get buttons => cur.buttons;
   double get outlineWidth => cur.outlineWidth;
   Color get outline => cur.outlineColour.isEmpty ? acc : hexColor(cur.outlineColour);

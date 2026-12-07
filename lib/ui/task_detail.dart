@@ -5,6 +5,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/platform.dart';
 import '../core/dates.dart';
 import '../core/model.dart';
 import '../core/quickadd.dart';
@@ -124,7 +125,7 @@ class _TaskDetailState extends State<TaskDetail> {
       child: Column(
         children: [
           // Where it is, and the panel's buttons.
-          Container(
+          if (isPhone) _phoneBar(context, x, pr, sec, parent) else Container(
             height: 40,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tk.line))),
@@ -170,7 +171,7 @@ class _TaskDetailState extends State<TaskDetail> {
             ),
           Expanded(
             child: ListView(
-              padding: EdgeInsets.fromLTRB(widget.wide ? 32 : 14, 12, widget.wide ? 32 : 14, 24),
+              padding: isPhone ? const EdgeInsets.fromLTRB(20, 16, 20, 40) : EdgeInsets.fromLTRB(widget.wide ? 32 : 14, 12, widget.wide ? 32 : 14, 24),
               children: [
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Padding(
@@ -246,8 +247,31 @@ class _TaskDetailState extends State<TaskDetail> {
     );
   }
 
+  /// The phone's top bar: back, where the task is (in full, wrapping if it's
+  /// long), and More. Big icons with big touch targets.
+  Widget _phoneBar(BuildContext context, Task x, Project? pr, Section? sec, Task? parent) => Container(
+        padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tk.line))),
+        child: Row(children: [
+          IconButton(icon: Icon(Icons.arrow_back, color: tk.text), iconSize: 26, onPressed: widget.onClose ?? Nav.I.closeTask),
+          Icon(pr?.inbox ?? true ? Icons.inbox_outlined : Icons.tag, size: 22, color: pr == null ? tk.sec : recColor(pr.color)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: GestureDetector(
+              onTap: () => Nav.I.openList(pr == null || pr.inbox ? 'inbox' : 'project:${pr.id}'),
+              child: Text(
+                [pr?.name ?? 'Inbox', if (sec != null) sec.name, if (parent != null) parent.title].join(' / '),
+                style: ts(c: tk.sec, size: 15, w: FontWeight.w600),
+                softWrap: true,
+              ),
+            ),
+          ),
+          Builder(builder: (bctx) => IconButton(icon: Icon(Icons.more_horiz, color: tk.sec), iconSize: 26, onPressed: () => _more(bctx, x))),
+        ]),
+      );
+
   Widget _prop(String label, IconData icon, Widget value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
+        padding: EdgeInsets.symmetric(vertical: isPhone ? 5 : 2),
         child: Row(children: [
           Icon(icon, size: 15 * sc, color: tk.faint),
           const SizedBox(width: 8),
@@ -263,11 +287,11 @@ class _TaskDetailState extends State<TaskDetail> {
             child: MouseRegion(
               cursor: onTap == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: isPhone ? 9 : 4),
                 decoration: BoxDecoration(color: h && onTap != null ? tk.raised2 : null, borderRadius: BorderRadius.circular(lk.rControl)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Flexible(child: Text(text, style: ts(c: color ?? tk.text), overflow: TextOverflow.ellipsis)),
-                  if (onClear != null && h)
+                  if (onClear != null && (h || isPhone))
                     GestureDetector(onTap: onClear, child: Padding(padding: const EdgeInsets.only(left: 6), child: Icon(Icons.close, size: 13 * sc, color: tk.sec))),
                 ]),
               ),

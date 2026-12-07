@@ -5,6 +5,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/platform.dart';
 import '../core/dates.dart';
 import '../core/model.dart';
 import '../core/paths.dart';
@@ -106,7 +107,7 @@ class _ContractsPageState extends State<ContractsPage> {
                         'freq': k == 'payment' ? 'month' : 'none',
                         'remind': k == 'expiry' ? [30, 7] : [7, 1],
                       });
-                      setState(() => selected = id);
+                      _open(id);
                     }),
                   ),
                 ]),
@@ -122,14 +123,8 @@ class _ContractsPageState extends State<ContractsPage> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  child: Row(children: [
-                    Seg<String>(value: filter, items: [
-                      ('all', 'All ${active.length}'),
-                      ('payment', 'Payments ${active.where((c) => c.kind == 'payment').length}'),
-                      ('contract', 'Contracts ${active.where((c) => c.kind == 'contract').length}'),
-                      ('expiry', 'Expiry ${active.where((c) => c.kind == 'expiry').length}'),
-                      ('archived', 'Archived ${all.length - active.length}'),
-                    ], onChanged: (v) => setState(() => filter = v)),
+                  child: fitBar([
+                    if (isPhone) Expanded(child: _kinds(all, active)) else _kinds(all, active),
                     const SizedBox(width: 8),
                     Expanded(child: Field(hint: 'Search', icon: Icons.search, onChanged: (v) => setState(() => q = v.toLowerCase().trim()))),
                     const SizedBox(width: 8),
@@ -153,8 +148,29 @@ class _ContractsPageState extends State<ContractsPage> {
     );
   }
 
+  /// Opens one: beside the list on the PC, as its own page on the phone.
+  void _open(String id) {
+    if (!isPhone) return setState(() => selected = id);
+    final c = st.get(T.contract, id) as Contract?;
+    if (c == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (ctx) => Scaffold(
+              backgroundColor: tk.panel,
+              body: SafeArea(child: ContractEditor(c: c, onClose: () => Navigator.of(ctx).maybePop())),
+            )));
+  }
+
+  Widget _kinds(List<Contract> all, List<Contract> active) => Seg<String>(value: filter, items: [
+        ('all', 'All ${active.length}'),
+        ('payment', '${isPhone ? 'Pay' : 'Payments'} ${active.where((c) => c.kind == 'payment').length}'),
+        ('contract', '${isPhone ? 'Contr.' : 'Contracts'} ${active.where((c) => c.kind == 'contract').length}'),
+        ('expiry', 'Expiry ${active.where((c) => c.kind == 'expiry').length}'),
+        ('archived', '${isPhone ? 'Old' : 'Archived'} ${all.length - active.length}'),
+      ], onChanged: (v) => setState(() => filter = v));
+
   Widget _tile(String label, String value, IconData icon, {bool warn = false}) => Container(
-        width: 220,
+        // On the phone, two to a line.
+        width: isPhone ? (MediaQuery.sizeOf(context).width - 32) / 2 : 220,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: tk.panel, borderRadius: BorderRadius.circular(lk.rPanel), border: Border.all(color: tk.line)),
         child: Row(children: [
@@ -186,7 +202,7 @@ class _ContractsPageState extends State<ContractsPage> {
     final sel = selected == c.id;
     return Hoverable(
       builder: (h) => GestureDetector(
-        onTap: () => setState(() => selected = c.id),
+        onTap: () => _open(c.id),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: Container(
@@ -203,7 +219,7 @@ class _ContractsPageState extends State<ContractsPage> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    Flexible(child: Text(c.name, style: ts(w: FontWeight.w600), overflow: TextOverflow.ellipsis)),
+                    Flexible(child: Text(c.name, style: ts(w: FontWeight.w600), maxLines: isPhone ? 2 : 1, overflow: TextOverflow.ellipsis)),
                     if (c.provider.isNotEmpty) ...[const SizedBox(width: 8), Flexible(child: Text(c.provider, style: ts(c: tk.sec), overflow: TextOverflow.ellipsis))],
                     if (c.category.isNotEmpty) ...[const SizedBox(width: 8), TagChip(c.category, tk.sec)],
                     if (c.autoRenew) ...[const SizedBox(width: 8), Tooltip(message: 'Renews by itself', child: Icon(Icons.autorenew, size: 14 * sc, color: tk.faint))],
