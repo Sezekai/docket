@@ -1,3 +1,8 @@
+# 1.3.1
+
+- Docket's Google sign-in is now built in: Settings → Sync → Connect Google Drive works straight away, on the PC and the phone.
+- The first signed Android release (`Docket-v1.3.1-android.apk`). Later versions install over it and keep your tasks.
+
 # 1.3.0
 
 Stage 2: sync and the phone.
