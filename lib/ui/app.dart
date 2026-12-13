@@ -649,7 +649,7 @@ class Rail extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 12, 14),
             child: Row(children: [
-              DocketLogo(size: 38 * sc),
+              DocketLogo(size: 34 * sc),
               const SizedBox(width: 10),
               Text('Docket', style: ts(size: 16, w: FontWeight.w700)),
             ]),

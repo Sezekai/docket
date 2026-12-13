@@ -12,7 +12,7 @@ import '../core/paths.dart';
 import 'look.dart';
 import 'widgets.dart';
 
-/// Sets the window's taskbar icon and the tray icon (the logo in Docket's own lime-to-teal).
+/// Sets the window's taskbar icon and the tray icon (the logo in Docket's own violet-to-blue).
 /// (The icon of Docket.exe in File Explorer is fixed when it's built.)
 class AppIcon {
   AppIcon._();
@@ -33,7 +33,7 @@ class AppIcon {
 
   Future<Uint8List> _png(int size) async {
     final rec = ui.PictureRecorder();
-    LogoPainter.paintLogo(ui.Canvas(rec), size.toDouble(), accentPresets['Lime → Teal']!);
+    LogoPainter.paintLogo(ui.Canvas(rec), size.toDouble(), logoColours);
     final img = await rec.endRecording().toImage(size, size);
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
     return data!.buffer.asUint8List();

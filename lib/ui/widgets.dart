@@ -606,55 +606,51 @@ class _PercentFieldState extends State<PercentField> {
 }
 
 /// Docket's logo (the same picture as the app's icon).
+/// Docket's own colours for its logo and app icon (violet to blue).
+List<Color> get logoColours => [const Color(0xFF9B6BFF), const Color(0xFF4F8DFF)];
+
 class DocketLogo extends StatelessWidget {
   const DocketLogo({super.key, this.size = 20});
   final double size;
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: LogoPainter(lk.accent));
+  Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: LogoPainter(logoColours));
 }
 
-/// The logo: the docket in the accent gradient, with its heading line, tear
-/// line and tick in black. No background, so it fills its square.
+/// The logo: a rounded square in the violet-to-blue gradient, a dark docket
+/// on it, a heading line and a tick. Always the same colours, everywhere.
 class LogoPainter extends CustomPainter {
   LogoPainter(this.accent);
   final List<Color> accent;
 
   static void paintLogo(Canvas c, double s, List<Color> accent) {
     final cols = accent.length == 1 ? [accent.first, accent.first] : accent;
-    const ink = Color(0xFF0B0C0F);
-    final paper = Rect.fromLTRB(s * 0.09, s * 0.022, s * 0.91, s * 0.978);
-    c.drawRRect(RRect.fromRectAndRadius(paper, Radius.circular(s * 0.108)),
-        Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: cols).createShader(paper));
-    // The heading line.
-    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(s * 0.239, s * 0.161, s * 0.761, s * 0.221), Radius.circular(s * 0.03)), Paint()..color = ink);
-    // The tear line, right across from edge to edge.
-    final paperShape = RRect.fromRectAndRadius(paper, Radius.circular(s * 0.108));
+    final rect = Rect.fromLTWH(0, 0, s, s);
+    c.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(s * 0.225)),
+        Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: cols).createShader(rect));
+    // The docket a little bigger inside its square.
     c.save();
-    c.clipRRect(paperShape);
-    final dash = Paint()..color = ink.withValues(alpha: 0.35);
-    for (var x = paper.left - s * 0.02; x < paper.right; x += s * 0.082) {
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, s * 0.339, s * 0.046, s * 0.022), Radius.circular(s * 0.011)), dash);
+    c.translate(s / 2, s / 2);
+    c.scale(1.15);
+    c.translate(-s / 2, -s / 2);
+    final paper = Rect.fromLTRB(s * 0.205, s * 0.156, s * 0.795, s * 0.844);
+    c.drawRRect(RRect.fromRectAndRadius(paper, Radius.circular(s * 0.078)), Paint()..color = const Color(0xFF0B0C0F));
+    // The tear line.
+    final dash = Paint()..color = const Color(0xFF40444C);
+    for (var x = s * 0.274; x < s * 0.74; x += s * 0.07) {
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, s * 0.392, s * 0.039, s * 0.016), Radius.circular(s * 0.008)), dash);
     }
-    c.restore();
-    // The outline.
-    c.drawRRect(
-        paperShape.deflate(s * 0.016),
-        Paint()
-          ..color = ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = s * 0.032);
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(s * 0.313, s * 0.256, s * 0.688, s * 0.299), Radius.circular(s * 0.022)), Paint()..color = cols.last);
     final tick = Path()
-      ..moveTo(s * 0.28, s * 0.674)
-      ..lineTo(s * 0.443, s * 0.834)
-      ..lineTo(s * 0.756, s * 0.483);
-    c.drawPath(
-        tick,
-        Paint()
-          ..color = ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = s * 0.106
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round);
+      ..moveTo(s * 0.342, s * 0.625)
+      ..lineTo(s * 0.459, s * 0.74)
+      ..lineTo(s * 0.684, s * 0.488);
+    c.drawPath(tick, Paint()
+      ..color = cols.first
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * 0.076
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round);
+    c.restore();
   }
 
   @override

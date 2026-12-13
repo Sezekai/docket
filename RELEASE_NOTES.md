@@ -1,3 +1,7 @@
+# 1.4.1
+
+- The logo is back to the original design (a dark docket on a rounded square), now always in the violet-to-blue gradient: in the app, the window and taskbar, the tray, the exe and the phone's app icon. It no longer changes with the accent colour.
+
 # 1.4.0
 
 - **New logo and app icon:** the docket itself, with no square behind it, in the accent gradient (the app icon in lime to teal), with a black heading line, a fainter tear line right across, a black tick and an outline. It's bigger in the sidebar too.
