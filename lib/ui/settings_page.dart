@@ -226,7 +226,7 @@ class _SettingsPageState extends State<SettingsPage> {
         Btn('Add Todoist data export (ZIP)', icon: Icons.archive_outlined, onTap: () async {
           final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['zip']);
           final path = f?.path;
-          if (path != null) runTodoistExport(path);
+          if (path != null && context.mounted) await runTodoistExport(context, path);
         }),
         const SizedBox(width: 8),
         Expanded(child: Text(exportImported == null ? 'The account-data ZIP Todoist emails you: adds older history.' : 'Added ${fullWhen(DateTime.parse(exportImported).millisecondsSinceEpoch)}', style: ts(size: 12, c: tk.faint))),
@@ -413,20 +413,86 @@ void runTodoistImport(String token) {
   }, canPause: true));
 }
 
-void runTodoistExport(String path) {
+/// Adds Todoist's data export, after showing exactly what it will add.
+/// Anything Docket has (or had and deleted) is never changed or brought back.
+Future<void> runTodoistExport(BuildContext context, String path) async {
+  final imp = TodoistImporter(st);
+  ExportPlan plan;
+  try {
+    plan = imp.planExport(path);
+  } catch (e) {
+    imp.close();
+    toast('That file couldn\'t be read as a Todoist export: $e', ToastKind.error);
+    return;
+  }
+  if (!context.mounted) return;
+  if (plan.nothing) {
+    imp.close();
+    toast('The export has nothing Docket doesn\'t already have.');
+    return;
+  }
+  var withDone = true, withOpen = false;
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        backgroundColor: tk.panel,
+        title: Text('Add the Todoist export?', style: ts(size: 18, w: FontWeight.w700)),
+        content: SizedBox(
+          width: 520,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Nothing you already have is changed or brought back: tasks, projects, labels, filters and reminders you\'ve edited, completed or deleted stay exactly as they are. '
+                '${plan.leftAlone} things in the export are already in Docket and are left alone.',
+                style: ts(c: tk.sec)),
+            const SizedBox(height: 14),
+            Text('It will add:', style: ts(w: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Text('• ${plan.history.length} history entries (past completions, changes and additions), shown in History and in each task\'s History and Completed tabs', style: ts()),
+            if (plan.doneTasks.isNotEmpty)
+              Row(children: [
+                Checkbox(value: withDone, onChanged: (v) => set(() => withDone = v ?? false)),
+                Expanded(child: Text('${plan.doneTasks.length} older completed tasks Docket never had (they only show under Completed)', style: ts())),
+              ]),
+            if (plan.openTasks.isNotEmpty) ...[
+              Row(children: [
+                Checkbox(value: withOpen, onChanged: (v) => set(() => withOpen = v ?? false)),
+                Expanded(child: Text('${plan.openTasks.length} open tasks Docket has never had:', style: ts())),
+              ]),
+              Padding(
+                padding: const EdgeInsets.only(left: 48),
+                child: Text(plan.openTasks.take(8).map((e) => '${e.$1['content']}').join('\n') + (plan.openTasks.length > 8 ? '\n…and ${plan.openTasks.length - 8} more' : ''),
+                    style: ts(size: 12, c: tk.sec)),
+              ),
+            ],
+            if (plan.noHome > 0) ...[
+              const SizedBox(height: 8),
+              Text('${plan.noHome} completed tasks from projects Docket doesn\'t have are skipped.', style: ts(size: 12, c: tk.faint)),
+            ],
+          ]),
+        ),
+        actions: [
+          Btn.ghost('Cancel', onTap: () => Navigator.pop(c, false)),
+          Btn.primary('Add', icon: Icons.add, onTap: () => Navigator.pop(c, true)),
+        ],
+      ),
+    ),
+  );
+  if (go != true) {
+    imp.close();
+    return;
+  }
+  if (!withDone) plan.doneTasks.clear();
   Jobs.I.add(Job('Adding the Todoist export', (j) async {
-    final imp = TodoistImporter(st, token: cfg.todoistToken.isEmpty ? null : cfg.todoistToken);
     try {
-      final r = await imp.importExportZip(path, j);
-      for (final n in r.notes.toSet()) {
-        AppLog.I.warn(n);
-      }
+      j.progress(0, total: 1, detail: 'Adding ${plan.history.length} history entries');
+      final r = imp.applyExport(plan, withOpen: withOpen);
+      j.progress(1, total: 1, detail: 'Done');
       toast('Todoist export added: ${r.summary()}');
       return 'Todoist export added: ${r.summary()}';
     } finally {
       imp.close();
     }
-  }, canPause: true));
+  }));
 }
 
 /// A shortcut in the Startup folder (no registry changes).

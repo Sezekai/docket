@@ -630,9 +630,15 @@ class Store extends ChangeNotifier {
     Map<String, Object?> extra = const {},
     String? id,
   }) =>
+      _histOp(id ?? newId(), ts, kind, type, eid, set, old, title, extra);
+
+  Op _histOp(String id, int ts, String kind, String type, String eid, Map<String, Object?> set, Map<String, Object?> old, String title,
+          Map<String, Object?> extra) =>
       Op(
-        id: id ?? newId(),
-        hlc: '${ts.toString().padLeft(13, '0')}:00000:todoist',
+        id: id,
+        // Two things at the same moment still need their own place in the
+        // order, so the middle part comes from the id (the same on every device).
+        hlc: '${ts.toString().padLeft(13, '0')}:${(id.codeUnits.fold<int>(7, (h, c) => (h * 31 + c) & 0xFFFFF) % 100000).toString().padLeft(5, '0')}:todoist',
         ts: ts,
         device: 'todoist',
         kind: kind,

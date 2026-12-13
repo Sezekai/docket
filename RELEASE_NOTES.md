@@ -1,3 +1,8 @@
+# 1.4.3
+
+- **Adding the Todoist data export is now safe to do after you've been using Docket.** It reads Todoist's real export layout and shows what it will add before anything changes. It only adds history (past completions, changes and additions) and, if you want, older completed tasks Docket never had. Anything Docket has or had (tasks, projects, labels, filters, reminders, including ones you've edited, completed or deleted) is never changed or brought back, and no labels are made. Adding the same export twice adds nothing the second time.
+- History entries from the same moment keep their own order.
+
 # 1.4.2
 
 - Middle-click a task (in any list, board or grid, or a sub-task or parent in the side panel) to open it in its own window.

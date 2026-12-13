@@ -40,6 +40,26 @@ class ImportReport {
 
 String tdId(Object? id) => 'td:$id';
 
+/// What the data export would add (worked out before anything changes).
+class ExportPlan {
+  /// History lines Docket doesn't have yet.
+  final List<Op> history = [];
+
+  /// Completed tasks Docket never had (older ones the API didn't give).
+  final List<(Map, String)> doneTasks = [];
+
+  /// Open tasks Docket never had. Only added if asked.
+  final List<(Map, String)> openTasks = [];
+
+  /// Things Docket already has (or had and deleted) and so leaves alone.
+  int leftAlone = 0;
+
+  /// Tasks whose project Docket doesn't have.
+  int noHome = 0;
+
+  bool get nothing => history.isEmpty && doneTasks.isEmpty && openTasks.isEmpty;
+}
+
 /// Imports from Todoist: everything its API gives (open and completed tasks,
 /// projects, sections, labels, filters, comments, attachments, reminders and
 /// the activity log), and later the data-export ZIP for older history.
@@ -578,128 +598,181 @@ class TodoistImporter {
 
   // ---------------- the data-export ZIP ----------------
 
-  /// Adds what's in Todoist's account-data export: mostly older history.
-  /// Things Docket already has (matched by their Todoist ids) aren't duplicated.
-  Future<ImportReport> importExportZip(String path, Job job) async {
-    job.progress(0, total: 1000, detail: 'Opening ${p.basename(path)}');
-    final bytes = await File(path).readAsBytes();
-    final files = <(String, List<int>)>[];
-    void collect(Archive a, String prefix) {
-      for (final f in a.files) {
-        if (!f.isFile) continue;
-        final name = '$prefix${f.name}';
-        final data = f.content;
-        if (name.toLowerCase().endsWith('.zip')) {
-          try {
-            collect(ZipDecoder().decodeBytes(data), '$name/');
-          } catch (_) {}
-        } else {
-          files.add((name, data));
+  /// Reads Todoist's account-data export and works out what it would add,
+  /// without changing anything. Nothing Docket has ever had (tasks, projects,
+  /// labels, filters, reminders — even ones since deleted, completed or
+  /// changed in Docket) is touched: the export only fills in history.
+  ExportPlan planExport(String path) {
+    final archive = ZipDecoder().decodeBytes(File(path).readAsBytesSync());
+    final plan = ExportPlan();
+    final items = <Map>[], acts = <Map>[], doneLog = <Map>[], projects = <Map>[];
+    void flat(Object? x, List<Map> into) {
+      if (x is List) {
+        for (final e in x) {
+          flat(e, into);
         }
+      } else if (x is Map) {
+        into.add(x);
       }
     }
 
-    collect(ZipDecoder().decodeBytes(bytes), '');
-    AppLog.I.info('Todoist export: ${files.length} files inside');
-    final items = <Map>[], projects = <Map>[], sections = <Map>[], labels = <Map>[], filters = <Map>[], notes = <Map>[], acts = <Map>[];
-    final csvs = <(String, String)>[];
-    for (var i = 0; i < files.length; i++) {
-      if (!await job.checkpoint()) return report;
-      final (name, data) = files[i];
-      job.progress((600 * i / files.length).round(), total: 1000, detail: 'Reading ${p.basename(name)} (${i + 1} of ${files.length})');
-      final lower = name.toLowerCase();
-      if (lower.endsWith('.csv')) {
-        csvs.add((name, utf8.decode(data, allowMalformed: true)));
-        continue;
-      }
-      if (!lower.endsWith('.json')) continue;
+    for (final f in archive.files) {
+      if (!f.isFile || !f.name.toLowerCase().endsWith('.json')) continue;
+      final base = p.basename(f.name).toLowerCase();
       Object? j;
       try {
-        j = jsonDecode(utf8.decode(data, allowMalformed: true));
+        j = jsonDecode(utf8.decode(f.content, allowMalformed: true));
       } catch (_) {
         continue;
       }
-      void walk(Object? x, [String key = '']) {
-        if (x is List) {
-          for (final e in x) {
-            if (e is Map) {
-              _classify(e, key, items, projects, sections, labels, filters, notes, acts);
-            } else {
-              walk(e, key);
-            }
-          }
-        } else if (x is Map) {
-          if (_classify(x, key, items, projects, sections, labels, filters, notes, acts)) return;
-          for (final e in x.entries) {
-            walk(e.value, '${e.key}');
-          }
-        }
+      if (base.startsWith('items')) {
+        flat(j, items);
+      } else if (base.startsWith('activities')) {
+        flat(j, acts);
+      } else if (base.startsWith('completion_history')) {
+        flat(j, doneLog);
+      } else if (base.startsWith('projects')) {
+        flat(j, projects);
+      } else if (base.startsWith('labels') || base.startsWith('filters') || base.startsWith('reminders') || base.startsWith('sections')) {
+        final l = <Map>[];
+        flat(j, l);
+        plan.leftAlone += l.length;
       }
-
-      walk(j, p.basenameWithoutExtension(lower));
     }
-    job.progress(650, total: 1000, detail: 'Adding what\'s new');
-    store.batch(() {
-      // Projects are only added when Docket doesn't have them (the API import is newer).
-      for (final pr in projects) {
-        if (pr['inbox_project'] == true) _proj['${pr['id']}'] = store.inbox.id;
+    // Todoist's Inbox is Docket's Inbox.
+    for (final pr in projects) {
+      if (pr['is_user_inbox'] == true || pr['inbox_project'] == true) _proj['${pr['id']}'] = store.inbox.id;
+    }
+    plan.leftAlone += projects.length;
+
+    // Everything Docket has ever known, deleted or not, by id.
+    final known = <String>{for (final r in store.db.select('SELECT DISTINCT eid FROM ops')) r['eid'] as String};
+    for (final t in store.allTasks) {
+      known.add(t.id);
+    }
+    // What history already has, so nothing is listed twice: by thing, kind and second.
+    final had = <String>{};
+    for (final r in store.db.select("SELECT eid, kind, ts FROM ops WHERE eid LIKE 'td:%'")) {
+      had.add('${r['eid']}|${r['kind']}|${(r['ts'] as int) ~/ 1000}');
+    }
+    bool seen(String eid, String kind, int ts, {int slackSec = 0}) {
+      for (var d = -slackSec; d <= slackSec; d++) {
+        if (had.contains('$eid|$kind|${ts ~/ 1000 + d}')) return true;
       }
-      _projects(projects.where((pr) => store.project(tdId(pr['id'])) == null).toList());
-      _sections(sections.where((s) => store.section(tdId(s['id'])) == null).toList());
-      _labels(labels.where((l) => store.labelNamed('${l['name']}') == null).toList());
-      _filters(filters.where((f) => store.get(T.filter, tdId(f['id'])) == null).toList());
-      _items(items.where((it) => store.task(tdId(it['id'])) == null).toList());
-      _notes(notes.where((n) => store.get(T.comment, tdId(n['id'])) == null).toList());
-    }, undoable: false);
-    job.progress(800, total: 1000, detail: 'Adding ${acts.length} history entries');
-    store.batch(() => _activities(acts), undoable: false);
-    store.batch(_synthesiseCompletions, undoable: false);
-    // CSV project exports: only for projects Docket doesn't have at all.
-    for (final (name, text) in csvs) {
-      final pname = p.basenameWithoutExtension(name).replaceAll(RegExp(r'\s*\[\d+\]$'), '').trim();
-      if (store.projects.any((x) => x.name.toLowerCase() == pname.toLowerCase())) {
-        report.skipped++;
+      return false;
+    }
+
+    // Tasks: only ones Docket has never had at all.
+    for (final it in items) {
+      if (it['is_deleted'] == true || it['id'] == null) continue;
+      final id = tdId(it['id']);
+      if (known.contains(id)) {
+        plan.leftAlone++;
         continue;
       }
-      final n = importTodoistCsv(store, text, projectName: pname);
-      report.tasks += n;
+      final pid = it['project_id'] == null ? null : (_proj['${it['project_id']}'] ?? (store.project(tdId(it['project_id'])) == null ? null : tdId(it['project_id'])));
+      if (pid == null) {
+        plan.noHome++;
+        continue;
+      }
+      final done = it['is_completed'] == true || it['checked'] == true;
+      (done ? plan.doneTasks : plan.openTasks).add((it, pid));
     }
-    await _downloadFiles(job, 0.9, 0.99);
+
+    // History: activity entries and the completion log.
+    for (final a in acts) {
+      final kind = _kinds[a['event_type']];
+      final type = _types[a['object_type']];
+      final ts = _ms(a['event_date']);
+      if (kind == null || type == null || ts == null) continue;
+      final eid = tdId(a['object_id']);
+      // Todoist's activity ids are too big to read exactly, so the id comes from what happened.
+      final id = 'td-act-${a['id'] is int ? a['id'] : sha1.convert(utf8.encode('$kind$type$eid$ts')).toString()}';
+      if (store.hasOp(id) || seen(eid, kind, ts, slackSec: kind == 'complete' ? 120 : 1)) continue;
+      had.add('$eid|$kind|${ts ~/ 1000}');
+      plan.history.add(store.makeHistoryOp(
+        id: id,
+        kind: kind,
+        type: type,
+        eid: eid,
+        ts: ts,
+        title: ((a['extra_data'] as Map?)?['content'] ?? (a['extra_data'] as Map?)?['name'] ?? store.get(type, eid)?.title ?? '') as String,
+        extra: {'todoist': a['extra_data']}..removeWhere((k, v) => v == null),
+      ));
+    }
+    for (final c in doneLog) {
+      final ts = _ms(c['completed_at']);
+      if (ts == null || c['item_id'] == null) continue;
+      final eid = tdId(c['item_id']);
+      final id = 'td-ch-${c['item_id']}-$ts';
+      if (store.hasOp(id) || seen(eid, 'complete', ts, slackSec: 120)) continue;
+      had.add('$eid|complete|${ts ~/ 1000}');
+      plan.history.add(store.makeHistoryOp(id: id, kind: 'complete', type: T.task, eid: eid, ts: ts, title: '${c['content'] ?? ''}'));
+    }
+    plan.history.sort((a, b) => a.ts.compareTo(b.ts));
+    return plan;
+  }
+
+  /// Adds what [planExport] found. Open tasks Docket never had are only
+  /// added when [withOpen] is set. Labels are never created.
+  ImportReport applyExport(ExportPlan plan, {bool withOpen = false}) {
+    final live = {for (final l in store.labels) l.name.toLowerCase(): l.name};
+    void add((Map, String) e, bool done) {
+      final (it, pid) = e;
+      final id = tdId(it['id']);
+      final dur = it['duration'] as Map?;
+      final mins = dur == null ? null : ((dur['amount'] as num?)?.toInt() ?? 0) * (dur['unit'] == 'day' ? 1440 : 1);
+      final parent = it['parent_id'] == null ? null : tdId(it['parent_id']);
+      final section = it['section_id'] == null ? null : tdId(it['section_id']);
+      _upsert(T.task, id, {
+        'title': it['content'],
+        'notes': (it['description'] as String?)?.isEmpty ?? true ? null : it['description'],
+        'project': pid,
+        'section': section != null && store.section(section) != null ? section : null,
+        'parent': parent != null && store.task(parent) != null ? parent : null,
+        'order': (it['child_order'] as num?)?.toDouble() ?? 0,
+        'priority': 5 - ((it['priority'] as num?)?.toInt() ?? 1).clamp(1, 4),
+        // Only labels Docket still has; none are made.
+        'labels': [for (final l in (it['labels'] as List? ?? const [])) if (live[('$l').toLowerCase()] != null) live[('$l').toLowerCase()]!],
+        'due': dueFrom(it['due']),
+        'deadline': (it['deadline'] as Map?)?['date'],
+        'duration': mins,
+        'done': done,
+        'doneAt': done ? (_ms(it['date_completed']) ?? _ms(it['completed_at'])) : null,
+        'todoistId': '${it['id']}',
+      }, created: _ms(it['date_added']) ?? _ms(it['added_at']));
+      done ? report.completed++ : report.tasks++;
+    }
+
+    store.batch(() {
+      for (final e in plan.doneTasks) {
+        add(e, true);
+      }
+      if (withOpen) {
+        for (final e in plan.openTasks) {
+          add(e, false);
+        }
+      }
+    }, undoable: false);
+    store.batch(() {
+      for (final op in plan.history) {
+        if (store.hasOp(op.id)) continue;
+        store.addHistory(op);
+        report.history++;
+      }
+    }, undoable: false);
+    report.skipped = plan.leftAlone + (withOpen ? 0 : plan.openTasks.length);
     store.setMeta('todoist.exportImported', DateTime.now().toIso8601String());
+    store.refresh();
     return report;
   }
 
-  bool _classify(Map e, String key, List<Map> items, List<Map> projects, List<Map> sections, List<Map> labels, List<Map> filters,
-      List<Map> notes, List<Map> acts) {
-    if (e.containsKey('event_type') && e.containsKey('event_date')) {
-      acts.add(e);
-      return true;
-    }
-    if (e.containsKey('content') && (e.containsKey('item_id') || e.containsKey('posted_at'))) {
-      notes.add(e);
-      return true;
-    }
-    if (e.containsKey('content') && e.containsKey('project_id') && e.containsKey('id')) {
-      items.add(e);
-      return true;
-    }
-    if (e.containsKey('query') && e.containsKey('name')) {
-      filters.add(e);
-      return true;
-    }
-    if (e.containsKey('section_order') || (key.contains('section') && e.containsKey('project_id') && e.containsKey('name'))) {
-      sections.add(e);
-      return true;
-    }
-    if (e.containsKey('name') && (e.containsKey('view_style') || e.containsKey('inbox_project') || key.contains('project'))) {
-      projects.add(e);
-      return true;
-    }
-    if (e.containsKey('name') && e.containsKey('item_order') && key.contains('label')) {
-      labels.add(e);
-      return true;
-    }
-    return false;
+  /// The old way in (for callers): plan, then add, without open tasks.
+  Future<ImportReport> importExportZip(String path, Job job) async {
+    job.progress(0, total: 2, detail: 'Reading ${p.basename(path)}');
+    final plan = planExport(path);
+    job.progress(1, total: 2, detail: 'Adding history');
+    return applyExport(plan);
   }
 
   void close() => _http.close(force: true);

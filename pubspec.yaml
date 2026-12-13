@@ -2,7 +2,7 @@ name: docket
 description: "Docket: tasks, plans, payments and contracts, on the PC and the phone."
 publish_to: 'none'
 
-version: 1.4.2+12
+version: 1.4.3+13
 
 environment:
   sdk: ^3.14.0
