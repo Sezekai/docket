@@ -20,10 +20,17 @@ import 'widgets.dart';
 /// Everything about one task: its details, sub-tasks, comments, history and
 /// (for repeating tasks) every time it was completed.
 class TaskDetail extends StatefulWidget {
-  const TaskDetail({super.key, required this.id, this.onClose, this.wide = false});
+  const TaskDetail({super.key, required this.id, this.onClose, this.wide = false, this.popup = false, this.onOpen});
   final String id;
   final VoidCallback? onClose;
   final bool wide;
+
+  /// Shown in its own window over the app (double-click, or the expand button).
+  final bool popup;
+
+  /// Where opening another task (a sub-task, the task above) goes. In the
+  /// popup it stays in the popup; otherwise the side panel.
+  final void Function(String id)? onOpen;
   @override
   State<TaskDetail> createState() => _TaskDetailState();
 }
@@ -34,6 +41,11 @@ class _TaskDetailState extends State<TaskDetail> {
   final titleFocus = FocusNode();
   final notesFocus = FocusNode();
   bool editingNotes = false;
+
+  /// Sub-tasks whose own sub-tasks are shown.
+  final Set<String> openKids = {};
+
+  void _go(String id) => widget.onOpen != null ? widget.onOpen!(id) : Nav.I.openTask(id, wide: widget.wide);
   bool addingSub = false;
   String tab = 'comments';
   Timer? _save;
@@ -126,34 +138,47 @@ class _TaskDetailState extends State<TaskDetail> {
         children: [
           // Where it is, and the panel's buttons.
           if (isPhone) _phoneBar(context, x, pr, sec, parent) else Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            height: 32 + 12 * sc,
+            padding: const EdgeInsets.only(left: 12, right: 4),
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tk.line))),
             child: Row(children: [
               Icon(pr?.inbox ?? true ? Icons.inbox_outlined : Icons.tag, size: 15 * sc, color: pr == null ? tk.sec : recColor(pr.color)),
               const SizedBox(width: 6),
-              Flexible(
+              // Takes all the room the buttons leave, so the name only gets
+              // shortened when it really doesn't fit.
+              Expanded(
                 child: GestureDetector(
-                  onTap: () => Nav.I.openList(pr == null || pr.inbox ? 'inbox' : 'project:${pr.id}'),
+                  onTap: () {
+                    if (widget.popup) Navigator.of(context).maybePop();
+                    Nav.I.openList(pr == null || pr.inbox ? 'inbox' : 'project:${pr.id}');
+                  },
                   child: MouseRegion(
                     cursor: SystemMouseCursors.click,
                     child: Text(
-                      [pr?.name ?? 'Inbox', if (sec != null) sec.name, if (parent != null) parent.title].join('  /  '),
-                      style: ts(c: tk.sec, size: 12),
+                      [pr?.name ?? 'Inbox', if (sec != null) sec.name].join('  /  '),
+                      style: ts(c: tk.sec, size: 13),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
               ),
-              const Spacer(),
-              IconBtn(Icons.keyboard_arrow_up, tooltip: 'Previous task (↑)', onTap: () => moveSelection(-1)),
-              IconBtn(Icons.keyboard_arrow_down, tooltip: 'Next task (↓)', onTap: () => moveSelection(1)),
-              IconBtn(widget.wide ? Icons.close_fullscreen : Icons.open_in_full,
-                  tooltip: widget.wide ? 'Back to the side panel' : 'Fill the page', onTap: () => Nav.I.openTask(x.id, wide: !widget.wide)),
+              if (!widget.popup) ...[
+                IconBtn(Icons.keyboard_arrow_up, size: _hIcon, tooltip: 'Previous task (↑)', onTap: () => moveSelection(-1)),
+                IconBtn(Icons.keyboard_arrow_down, size: _hIcon, tooltip: 'Next task (↓)', onTap: () => moveSelection(1)),
+                IconBtn(Icons.open_in_new, size: _hIcon, tooltip: 'Open in a window (or double-click a task)', onTap: () {
+                  Nav.I.closeTask();
+                  showTaskPopup(context, x.id);
+                }),
+              ] else
+                IconBtn(Icons.vertical_split_outlined, size: _hIcon, tooltip: 'Show in the side panel instead', onTap: () {
+                  Navigator.of(context).maybePop();
+                  Nav.I.openTask(x.id);
+                }),
               Builder(
-                builder: (bctx) => IconBtn(Icons.more_horiz, tooltip: 'More', onTap: () => _more(bctx, x)),
+                builder: (bctx) => IconBtn(Icons.more_horiz, size: _hIcon, tooltip: 'More', onTap: () => _more(bctx, x)),
               ),
-              IconBtn(Icons.close, tooltip: 'Close (Esc)', onTap: widget.onClose ?? Nav.I.closeTask),
+              IconBtn(Icons.close, size: _hIcon, tooltip: 'Close (Esc)', onTap: widget.onClose ?? Nav.I.closeTask),
             ]),
           ),
           if (readOnly)
@@ -173,6 +198,7 @@ class _TaskDetailState extends State<TaskDetail> {
             child: ListView(
               padding: isPhone ? const EdgeInsets.fromLTRB(20, 16, 20, 40) : EdgeInsets.fromLTRB(widget.wide ? 32 : 14, 12, widget.wide ? 32 : 14, 24),
               children: [
+                ..._ancestors(x),
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
@@ -198,7 +224,9 @@ class _TaskDetailState extends State<TaskDetail> {
                 Padding(padding: const EdgeInsets.only(left: 30, top: 4), child: _notes(x, readOnly)),
                 const SizedBox(height: 14),
                 _props(context, x, readOnly),
-                const SizedBox(height: 10),
+                const SizedBox(height: 18),
+                Divider(height: 1, color: tk.line),
+                const SizedBox(height: 14),
                 _subtasks(x, readOnly),
                 const SizedBox(height: 14),
                 _tabs(x),
@@ -433,26 +461,8 @@ class _TaskDetailState extends State<TaskDetail> {
         if (kids.isNotEmpty) Text('$done of ${kids.length} done', style: ts(c: tk.faint, size: 12, tab: true)),
         if (kids.isNotEmpty) ...[const SizedBox(width: 8), SizedBox(width: 80, child: Progress(value: done / kids.length, height: 4))],
       ]),
-      const SizedBox(height: 4),
-      for (final k in kids)
-        Hoverable(
-          builder: (h) => GestureDetector(
-            onTap: () => Nav.I.openTask(k.id, wide: widget.wide),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
-              decoration: BoxDecoration(color: h ? tk.raised : null, borderRadius: BorderRadius.circular(lk.rControl)),
-              child: Row(children: [
-                TickCircle(done: k.done, priority: k.priority, size: 16, onTap: ro ? null : () => toggleDone(k)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text.rich(markdownSpan(k.title, ts(c: k.done ? tk.faint : tk.text).copyWith(decoration: k.done ? TextDecoration.lineThrough : null))),
-                ),
-                if (k.due != null) Text(dueText(k.due!), style: ts(size: 12, c: dueColor(k.due!))),
-                if (st.childrenOf(k.id).isNotEmpty) ...[const SizedBox(width: 6), Icon(Icons.account_tree_outlined, size: 13 * sc, color: tk.faint)],
-              ]),
-            ),
-          ),
-        ),
+      const SizedBox(height: 6),
+      ..._kidRows(kids, 0, ro),
       if (!ro)
         addingSub
             ? Padding(
@@ -464,6 +474,87 @@ class _TaskDetailState extends State<TaskDetail> {
                 child: Btn.ghost('Add sub-task', icon: Icons.add, dense: true, onTap: () => setState(() => addingSub = true)),
               ),
     ]);
+  }
+
+  static double get _hIcon => isPhone ? 22 : 18;
+
+  /// The tasks this one sits under, top first: click one to go back up.
+  List<Widget> _ancestors(Task x) {
+    final chain = <Task>[];
+    var p = st.task(x.parent);
+    while (p != null && chain.length < 20) {
+      chain.insert(0, p);
+      p = st.task(p.parent);
+    }
+    return [
+      for (var i = 0; i < chain.length; i++)
+        Hoverable(
+          builder: (h) => GestureDetector(
+            onTap: () => _go(chain[i].id),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Container(
+                margin: EdgeInsets.only(left: i * 18.0 * sc, bottom: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                decoration: BoxDecoration(color: h ? tk.raised : null, borderRadius: BorderRadius.circular(lk.rControl)),
+                child: Row(children: [
+                  Icon(Icons.subdirectory_arrow_right, size: 15 * sc, color: tk.faint),
+                  const SizedBox(width: 6),
+                  TickCircle(done: chain[i].done, priority: chain[i].priority, size: 14),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text.rich(markdownSpan(chain[i].title, ts(c: tk.sec)), maxLines: 2, overflow: TextOverflow.ellipsis)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      if (chain.isNotEmpty) const SizedBox(height: 6),
+    ];
+  }
+
+  /// Sub-tasks as a tree: an arrow opens a sub-task's own sub-tasks.
+  List<Widget> _kidRows(List<Task> kids, int depth, bool ro) {
+    final out = <Widget>[];
+    for (final k in kids) {
+      final grand = st.childrenOf(k.id);
+      final open = openKids.contains(k.id);
+      out.add(Hoverable(
+        builder: (h) => GestureDetector(
+          onTap: () => _go(k.id),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Container(
+              margin: EdgeInsets.only(left: depth * 22.0 * sc),
+              padding: EdgeInsets.symmetric(vertical: isPhone ? 9 : 5, horizontal: 2),
+              decoration: BoxDecoration(color: h ? tk.raised : null, borderRadius: BorderRadius.circular(lk.rControl)),
+              child: Row(children: [
+                SizedBox(
+                  width: 22 * sc,
+                  child: grand.isEmpty
+                      ? null
+                      : GestureDetector(
+                          onTap: () => setState(() => open ? openKids.remove(k.id) : openKids.add(k.id)),
+                          child: Icon(open ? Icons.expand_more : Icons.chevron_right, size: 18 * sc, color: tk.sec),
+                        ),
+                ),
+                TickCircle(done: k.done, priority: k.priority, size: 16, onTap: ro ? null : () => toggleDone(k)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text.rich(markdownSpan(k.title, ts(c: k.done ? tk.faint : tk.text).copyWith(decoration: k.done ? TextDecoration.lineThrough : null))),
+                ),
+                if (k.due != null) Text(dueText(k.due!), style: ts(size: 12, c: dueColor(k.due!))),
+                if (grand.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Text('${grand.where((g) => g.done).length}/${grand.length}', style: ts(size: 12, c: tk.faint, tab: true)),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ));
+      if (open) out.addAll(_kidRows(grand, depth + 1, ro));
+    }
+    return out;
   }
 
   Widget _tabs(Task x) {
@@ -710,7 +801,7 @@ class _TaskDetailState extends State<TaskDetail> {
     switch (r) {
       case 'dup':
         final id = duplicateTask(x);
-        Nav.I.openTask(id, wide: widget.wide);
+        _go(id);
       case 'unparent':
         st.moveTask(x, project: x.project, section: x.section, parent: null);
       case 'copy':
@@ -743,6 +834,67 @@ String duplicateTask(Task x) => st.batch(() {
 
       return copy(x, x.parent);
     });
+
+/// A task in its own window over the app. Sub-tasks and the tasks above
+/// open in the same window.
+Future<void> showTaskPopup(BuildContext context, String id) => showDialog<void>(
+      context: context,
+      barrierColor: Colors.black54,
+      builder: (_) => _TaskPopup(id: id),
+    );
+
+class _TaskPopup extends StatefulWidget {
+  const _TaskPopup({required this.id});
+  final String id;
+  @override
+  State<_TaskPopup> createState() => _TaskPopupState();
+}
+
+class _TaskPopupState extends State<_TaskPopup> {
+  late String id = widget.id;
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return Dialog(
+      backgroundColor: tk.panel,
+      insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(lk.rPanel), side: BorderSide(color: tk.line)),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: (size.width * 0.8).clamp(360.0, 980.0),
+        height: size.height * 0.86,
+        child: ListenableBuilder(
+          listenable: st,
+          builder: (context, _) => st.task(id) == null
+              ? const SizedBox()
+              : TaskDetail(key: ValueKey('p$id'), id: id, popup: true, wide: true, onOpen: (n) => setState(() => id = n), onClose: () => Navigator.of(context).maybePop()),
+        ),
+      ),
+    );
+  }
+}
+
+String? _lastTapId;
+DateTime _lastTapAt = DateTime(0);
+
+/// A click on a task: opens it in the side panel, or closes the panel if it's
+/// already showing it. A double-click opens it in its own window.
+void tapTask(BuildContext context, String id) {
+  final now = DateTime.now();
+  if (_lastTapId == id && now.difference(_lastTapAt) < const Duration(milliseconds: 380)) {
+    _lastTapId = null;
+    Nav.I.closeTask();
+    showTaskPopup(context, id);
+    return;
+  }
+  _lastTapId = id;
+  _lastTapAt = now;
+  if (Nav.I.task == id) {
+    Nav.I.closeTask();
+  } else {
+    Nav.I.openTask(id);
+  }
+}
 
 /// Moves the selection up or down the visible list.
 void moveSelection(int by) {

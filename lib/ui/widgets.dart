@@ -123,6 +123,15 @@ class _BtnState extends State<Btn> {
   }
 }
 
+/// Marks the buttons along the top of a page: icon buttons there get the same
+/// box and edge as the other buttons, so the whole row is one size.
+class HeaderScope extends InheritedWidget {
+  const HeaderScope({super.key, required super.child});
+  static bool of(BuildContext c) => c.dependOnInheritedWidgetOfExactType<HeaderScope>() != null;
+  @override
+  bool updateShouldNotify(HeaderScope old) => false;
+}
+
 class IconBtn extends StatelessWidget {
   const IconBtn(this.icon, {super.key, this.onTap, this.tooltip, this.active = false, this.color, this.size = 16, this.box});
   final IconData icon;
@@ -134,6 +143,7 @@ class IconBtn extends StatelessWidget {
   final double size;
   @override
   Widget build(BuildContext context) {
+    final boxed = box == null && HeaderScope.of(context);
     return _Hover(
       builder: (h) => Tooltip(
         message: tooltip ?? '',
@@ -146,10 +156,11 @@ class IconBtn extends StatelessWidget {
               width: box == null ? lk.hControl : box! * sc,
               height: box == null ? lk.hControl : box! * sc,
               decoration: BoxDecoration(
-                color: active ? lk.tint(tk.raised, 0.2) : (h ? tk.raised2 : null),
+                color: active ? lk.tint(tk.raised, 0.2) : (boxed ? (h ? Color.lerp(tk.raised2, Colors.white, 0.04) : tk.raised) : (h ? tk.raised2 : null)),
                 borderRadius: BorderRadius.circular(lk.rControl),
+                border: boxed ? Border.all(color: h && onTap != null ? lk.acc.withValues(alpha: 0.65) : tk.line2) : null,
               ),
-              child: Icon(icon, size: size * sc, color: color ?? (active ? lk.acc : tk.sec)),
+              child: Icon(icon, size: (boxed ? 18 : size) * sc, color: color ?? (active ? lk.acc : (boxed ? tk.text : tk.sec))),
             ),
           ),
         ),
@@ -602,35 +613,48 @@ class DocketLogo extends StatelessWidget {
   Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: LogoPainter(lk.accent));
 }
 
-/// The logo, drawn in the current accent: a rounded square in the accent,
-/// a dark docket on it, a heading line and a tick.
+/// The logo: the docket in the accent gradient, with its heading line, tear
+/// line and tick in black. No background, so it fills its square.
 class LogoPainter extends CustomPainter {
   LogoPainter(this.accent);
   final List<Color> accent;
 
   static void paintLogo(Canvas c, double s, List<Color> accent) {
     final cols = accent.length == 1 ? [accent.first, accent.first] : accent;
-    final rect = Rect.fromLTWH(0, 0, s, s);
-    c.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(s * 0.225)),
-        Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: cols).createShader(rect));
-    final paper = Rect.fromLTRB(s * 0.205, s * 0.156, s * 0.795, s * 0.844);
-    c.drawRRect(RRect.fromRectAndRadius(paper, Radius.circular(s * 0.078)), Paint()..color = const Color(0xFF0B0C0F));
-    // The tear line.
-    final dash = Paint()..color = const Color(0xFF40444C);
-    for (var x = s * 0.274; x < s * 0.74; x += s * 0.07) {
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, s * 0.392, s * 0.039, s * 0.016), Radius.circular(s * 0.008)), dash);
+    const ink = Color(0xFF0B0C0F);
+    final paper = Rect.fromLTRB(s * 0.09, s * 0.022, s * 0.91, s * 0.978);
+    c.drawRRect(RRect.fromRectAndRadius(paper, Radius.circular(s * 0.108)),
+        Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: cols).createShader(paper));
+    // The heading line.
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(s * 0.239, s * 0.161, s * 0.761, s * 0.221), Radius.circular(s * 0.03)), Paint()..color = ink);
+    // The tear line, right across from edge to edge.
+    final paperShape = RRect.fromRectAndRadius(paper, Radius.circular(s * 0.108));
+    c.save();
+    c.clipRRect(paperShape);
+    final dash = Paint()..color = ink.withValues(alpha: 0.35);
+    for (var x = paper.left - s * 0.02; x < paper.right; x += s * 0.082) {
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, s * 0.339, s * 0.046, s * 0.022), Radius.circular(s * 0.011)), dash);
     }
-    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(s * 0.313, s * 0.256, s * 0.688, s * 0.299), Radius.circular(s * 0.022)), Paint()..color = cols.last);
+    c.restore();
+    // The outline.
+    c.drawRRect(
+        paperShape.deflate(s * 0.016),
+        Paint()
+          ..color = ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = s * 0.032);
     final tick = Path()
-      ..moveTo(s * 0.342, s * 0.625)
-      ..lineTo(s * 0.459, s * 0.74)
-      ..lineTo(s * 0.684, s * 0.488);
-    c.drawPath(tick, Paint()
-      ..color = cols.first
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.076
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round);
+      ..moveTo(s * 0.28, s * 0.674)
+      ..lineTo(s * 0.443, s * 0.834)
+      ..lineTo(s * 0.756, s * 0.483);
+    c.drawPath(
+        tick,
+        Paint()
+          ..color = ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = s * 0.106
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round);
   }
 
   @override

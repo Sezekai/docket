@@ -12,7 +12,7 @@ import '../core/paths.dart';
 import 'look.dart';
 import 'widgets.dart';
 
-/// Keeps the window's taskbar icon and the tray icon in the current accent.
+/// Sets the window's taskbar icon and the tray icon (the logo in Docket's own lime-to-teal).
 /// (The icon of Docket.exe in File Explorer is fixed when it's built.)
 class AppIcon {
   AppIcon._();
@@ -33,7 +33,7 @@ class AppIcon {
 
   Future<Uint8List> _png(int size) async {
     final rec = ui.PictureRecorder();
-    LogoPainter.paintLogo(ui.Canvas(rec), size.toDouble(), Look.I.accent);
+    LogoPainter.paintLogo(ui.Canvas(rec), size.toDouble(), accentPresets['Lime → Teal']!);
     final img = await rec.endRecording().toImage(size, size);
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
     return data!.buffer.asUint8List();

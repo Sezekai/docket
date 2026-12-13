@@ -255,10 +255,18 @@ Widget _pull(Widget child) => RefreshIndicator(
     );
 
 /// One list (Today, Inbox, a project, a label, a filter).
-class PhoneList extends StatelessWidget {
+class PhoneList extends StatefulWidget {
   const PhoneList({super.key, required this.listKey, this.root = false});
   final String listKey;
   final bool root;
+  @override
+  State<PhoneList> createState() => _PhoneListState();
+}
+
+class _PhoneListState extends State<PhoneList> {
+  /// Headings folded shut (tap a heading to fold or unfold it).
+  final Set<String> closed = {};
+  String get listKey => widget.listKey;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -270,7 +278,11 @@ class PhoneList extends StatelessWidget {
           final items = <Widget>[];
           for (final g in info.groups) {
             if (g.tasks.isEmpty && info.groups.length > 1) continue;
-            if (info.groups.length > 1 || g.title.isNotEmpty) items.add(PhoneGroupHeader(g));
+            final shut = closed.contains(g.key);
+            if (info.groups.length > 1 || g.title.isNotEmpty) {
+              items.add(PhoneGroupHeader(g, closed: shut, onTap: () => setState(() => shut ? closed.remove(g.key) : closed.add(g.key))));
+            }
+            if (shut) continue;
             for (final t in g.tasks) {
               items.add(PhoneTaskTile(task: t, showProject: !listKey.startsWith('project:')));
             }
@@ -299,18 +311,24 @@ class PhoneEmpty extends StatelessWidget {
 }
 
 class PhoneGroupHeader extends StatelessWidget {
-  const PhoneGroupHeader(this.g, {super.key});
+  const PhoneGroupHeader(this.g, {super.key, this.closed = false, this.onTap});
   final Group g;
+  final bool closed;
+  final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Container(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tk.line))),
         child: Row(children: [
+          if (onTap != null) ...[Icon(closed ? Icons.chevron_right : Icons.expand_more, size: 20, color: tk.faint), const SizedBox(width: 4)],
           Flexible(child: Text(g.title, style: ts(w: FontWeight.w700, c: g.overdue ? tk.danger : tk.text), overflow: TextOverflow.ellipsis)),
           if (g.sub != null) ...[const SizedBox(width: 6), Flexible(child: Text(g.sub!, style: ts(c: tk.faint), overflow: TextOverflow.ellipsis))],
           const SizedBox(width: 6),
           Text('${g.tasks.length}', style: ts(c: tk.faint, tab: true)),
         ]),
+      ),
       );
 }
 
@@ -456,6 +474,7 @@ class PhoneBrowse extends StatelessWidget {
           final s = Store.I;
           final rows = <Widget>[
             _row(context, Icons.inbox_outlined, const Color(0xFF4C8DFF), 'Inbox', count: countFor('inbox'), onTap: () => openPhoneList(context, 'inbox')),
+            _row(context, Icons.view_list_outlined, const Color(0xFF38BDF8), 'All tasks', count: countFor('all'), onTap: () => openPhoneList(context, 'all')),
             _row(context, Icons.check_circle_outline, tk.sec, 'Completed', onTap: () => openPhoneList(context, 'completed')),
             _row(context, Icons.receipt_long_outlined, tk.sec, 'Payments & contracts', onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => Scaffold(backgroundColor: tk.ground, body: const SafeArea(child: ContractsPage()))))),

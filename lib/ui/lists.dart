@@ -192,6 +192,50 @@ ListInfo buildList(String key, ViewPrefs v, {String search = ''}) {
     return ListInfo(groups: regroup(mine, single: () => Group('today', 'Today', day: today), fallbackSort: 'date'), defaultDay: today);
   }
 
+  // Everything still to do: no date first, then overdue, then each day that
+  // has something on it (days with nothing are left out).
+  if (key == 'all') {
+    if (v.group == 'default') {
+      final none = Group('nodate', 'No date');
+      final overdue = Group('overdue', 'Overdue', overdue: true, canAdd: false);
+      final by = <Day, Group>{};
+      for (final t in pool) {
+        final d = t.due;
+        if (d == null) {
+          none.tasks.add(t);
+        } else if (!t.done && d.date.isBefore(today)) {
+          overdue.tasks.add(t);
+        } else {
+          by.putIfAbsent(d.date, () => Group('d${d.date}', fullDayLabel(d.date), sub: dayLabel(d.date), day: d.date)).tasks.add(t);
+        }
+      }
+      final days = by.values.toList()..sort((a, b) => a.day!.compareTo(b.day!));
+      sortTasks(none.tasks, v, s);
+      sortTasks(overdue.tasks, v, s, fallback: 'date');
+      for (final g in days) {
+        sortTasks(g.tasks, v, s, fallback: 'date');
+      }
+      return ListInfo(groups: [if (none.tasks.isNotEmpty) none, if (overdue.tasks.isNotEmpty) overdue, ...days]);
+    }
+    return ListInfo(groups: regroup(pool, single: () => Group('all', ''), fallbackSort: 'date'));
+  }
+
+  // One section of a project.
+  if (key.startsWith('section:')) {
+    final sec = s.section(key.substring(8));
+    if (sec == null) return ListInfo(groups: [], error: 'That section doesn\'t exist any more.');
+    final pr = s.project(sec.project);
+    final mine = pool.where((t) => t.section == sec.id).toList();
+    final nested = v.group == 'default' && v.sort == 'manual';
+    final top = nested ? mine.where((t) => t.parent == null || !mine.any((x) => x.id == t.parent)).toList() : mine;
+    if (v.group == 'default') {
+      final g = Group('s${sec.id}', '', project: sec.project, section: sec.id)..tasks.addAll(top);
+      sortTasks(g.tasks, v, s);
+      return ListInfo(groups: [g], project: pr, nested: nested);
+    }
+    return ListInfo(groups: regroup(top, single: () => Group('all', '', project: sec.project, section: sec.id)), project: pr);
+  }
+
   if (key == 'inbox' || key.startsWith('project:')) {
     final pid = key == 'inbox' ? s.inbox.id : key.substring(8);
     final pr = s.project(pid);
@@ -285,6 +329,11 @@ int countFor(String key) {
   final s = Store.I;
   if (key == 'inbox') return s.openTasks.where((t) => t.project == s.inbox.id && t.parent == null).length;
   if (key == 'today') return todayBadge();
+  if (key == 'all') return s.openTasks.length;
+  if (key.startsWith('section:')) {
+    final id = key.substring(8);
+    return s.openTasks.where((t) => t.section == id && t.parent == null).length;
+  }
   if (key.startsWith('project:')) {
     final id = key.substring(8);
     return s.openTasks.where((t) => t.project == id && t.parent == null).length;

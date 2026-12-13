@@ -46,7 +46,8 @@ void addSamples(Store s, {DateTime? now}) {
     }
     final flights = s.tasks.firstWhere((t) => t.title == 'Book flights');
     s.addTask(title: 'Compare prices', parent: flights.id);
-    s.addTask(title: 'Choose seats', parent: flights.id);
+    final seats = s.addTask(title: 'Choose seats', parent: flights.id);
+    s.addTask(title: 'Window or aisle?', parent: seats);
     s.create(T.comment, {'task': flights.id, 'text': 'Look at [Skyscanner](https://www.skyscanner.net) first.', 'posted': n.millisecondsSinceEpoch});
     // A repeating task with past completions, and a finished one.
     final plants = s.tasks.firstWhere((t) => t.title == 'Water the plants');

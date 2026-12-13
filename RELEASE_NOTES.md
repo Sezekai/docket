@@ -1,3 +1,18 @@
+# 1.4.0
+
+- **New logo and app icon:** the docket itself, with no square behind it, in the accent gradient (the app icon in lime to teal), with a black heading line, a fainter tear line right across, a black tick and an outline. It's bigger in the sidebar too.
+- **Task panel:**
+  - Click a task to open it on the right; click it again to close it. Clicking empty space in the list closes it too.
+  - Double-click a task, or press the new open-in-window button, to open it in its own window over the app. In that window, sub-tasks and the tasks above open in the same window, and a button puts it back in the side panel.
+  - Sub-tasks show as a tree: an arrow opens a sub-task's own sub-tasks.
+  - A sub-task shows the tasks it sits under at the top (all the way up), and clicking one goes back to it.
+  - The project name uses all the room there is and is only shortened when it really doesn't fit. The panel's buttons always sit right at the edge and are the same size as the window buttons.
+  - More space before the sub-tasks.
+- **Buttons along the top of each page** are all the same size, with the same box and edge.
+- **Projects in the sidebar** have an arrow that shows their sub-projects and sections. Click a section to see just its tasks.
+- **Make it its own project:** right-click (or the ··· button) a sub-project in the sidebar or the project page, or a section in the sidebar or its heading in the list, to turn it into a project of its own. Undo is in the popup and History.
+- **All tasks**, below Upcoming (and in Browse on the phone): no date first, then overdue, then each day that has something on it. Every heading folds shut with its arrow (on the phone, tap the heading).
+
 # 1.3.2
 
 Phone:

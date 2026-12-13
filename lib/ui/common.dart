@@ -408,7 +408,7 @@ class PageHeader extends StatelessWidget {
       child: SizedBox(
         height: lk.hControl + 4,
         child: trailing == null
-            ? const Row(children: [Spacer(), HeaderSyncButton()])
+            ? const HeaderScope(child: Row(children: [Spacer(), HeaderSyncButton()]))
             : Row(children: [
                 const Spacer(),
                 Flexible(
@@ -416,7 +416,7 @@ class PageHeader extends StatelessWidget {
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     reverse: true,
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [...trailing!, const SizedBox(width: 6), const HeaderSyncButton()]),
+                    child: HeaderScope(child: Row(mainAxisSize: MainAxisSize.min, children: [...trailing!, const SizedBox(width: 8), const HeaderSyncButton()])),
                   ),
                 ),
               ]),
@@ -518,8 +518,9 @@ class HeaderSyncButton extends StatelessWidget {
             final left = sv.timeLeft;
             return Tooltip(
               message: '${sv.detail}\n${formatDuration(sv.elapsed)} gone${left == null ? '' : ' · ${formatDuration(left)} left'}',
-              child: SizedBox(
+              child: Container(
                 height: box,
+                decoration: isPhone ? null : BoxDecoration(color: tk.raised, borderRadius: BorderRadius.circular(lk.rControl), border: Border.all(color: tk.line2)),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -533,6 +534,14 @@ class HeaderSyncButton extends StatelessWidget {
           }
           final bad = sv.connected && sv.prefs.lastError != null;
           final tip = !sv.connected ? 'Sync is off. Tap to set it up.' : (bad ? sv.prefs.lastError! : '${sv.status()} · tap to sync now');
+          if (!isPhone) {
+            return IconBtn(
+              !sv.connected ? Icons.cloud_off_outlined : (bad ? Icons.sync_problem : Icons.cloud_done_outlined),
+              tooltip: tip,
+              color: bad ? tk.danger : null,
+              onTap: () => sv.connected ? sv.syncNow(manual: true) : openSyncSettings(),
+            );
+          }
           return Tooltip(
             message: tip,
             child: InkResponse(

@@ -200,6 +200,11 @@ String listTitle(String key) {
   if (key == 'inbox') return 'Inbox';
   if (key == 'today') return 'Today';
   if (key == 'upcoming') return 'Upcoming';
+  if (key == 'all') return 'All tasks';
+  if (key.startsWith('section:')) {
+    final sec = Store.I.section(key.substring(8));
+    return sec == null ? 'Section' : '${Store.I.project(sec.project)?.name ?? ''} / ${sec.name}';
+  }
   if (key == 'completed') return 'Completed';
   if (key.startsWith('project:')) return Store.I.project(key.substring(8))?.name ?? 'Project';
   if (key.startsWith('label:')) return '@${key.substring(6)}';
@@ -543,7 +548,7 @@ class _WindowButtonsState extends State<WindowButtons> with WindowListener {
             width: 46,
             height: 31,
             color: h ? (close ? const Color(0xFFE81123) : tk.raised2) : Colors.transparent,
-            child: Icon(icon, size: 15 * sc, color: h && close ? Colors.white : tk.sec),
+            child: Icon(icon, size: 18 * sc, color: h && close ? Colors.white : tk.sec),
           ),
         ),
       );
@@ -644,7 +649,7 @@ class Rail extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 12, 14),
             child: Row(children: [
-              DocketLogo(size: 34 * sc),
+              DocketLogo(size: 38 * sc),
               const SizedBox(width: 10),
               Text('Docket', style: ts(size: 16, w: FontWeight.w700)),
             ]),

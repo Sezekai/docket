@@ -55,7 +55,14 @@ class _TasksPageState extends State<TasksPage> {
               setState(() {});
             }, onEnd: cfg.save),
           ],
-          Expanded(child: ListArea(key: ValueKey(nav.list), listKey: nav.list)),
+          // Clicking empty space in the list closes the side panel.
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: nav.task == null ? null : nav.closeTask,
+              child: ListArea(key: ValueKey(nav.list), listKey: nav.list),
+            ),
+          ),
           if (nav.task != null) ...[
             Splitter(onDrag: (dx) {
               cfg.detailWidth = (cfg.detailWidth - dx).clamp(320, 720);
@@ -81,7 +88,8 @@ class _SidebarState extends State<Sidebar> {
   final searchCtl = TextEditingController();
   Timer? _deb;
   bool showArchived = false;
-  final Set<String> collapsed = {};
+  /// Projects whose sub-projects and sections are showing.
+  final Set<String> opened = {};
   bool projectsOpen = true, labelsOpen = true, filtersOpen = true;
 
   @override
@@ -146,10 +154,13 @@ class _SidebarState extends State<Sidebar> {
         );
 
     final rows = <Widget>[];
+    // Each project's arrow shows its sub-projects and its sections.
     void projectRows(String? parent, double indent, {bool archived = false}) {
       for (final pr in st.childProjects(parent, archived: archived)) {
-        final kids = st.childProjects(pr.id, archived: archived).isNotEmpty;
-        final open = !collapsed.contains(pr.id);
+        final subs = st.childProjects(pr.id, archived: archived);
+        final secs = st.sectionsOf(pr.id);
+        final kids = subs.isNotEmpty || secs.isNotEmpty;
+        final open = opened.contains(pr.id);
         rows.add(Builder(
           builder: (bctx) => item('project:${pr.id}', Icons.tag, pr.name,
               iconColor: recColor(pr.color),
@@ -157,10 +168,21 @@ class _SidebarState extends State<Sidebar> {
               indent: indent,
               hasKids: kids,
               open: open,
-              onToggle: () => setState(() => open ? collapsed.add(pr.id) : collapsed.remove(pr.id)),
+              onToggle: () => setState(() => open ? opened.remove(pr.id) : opened.add(pr.id)),
               onMenu: () => projectMenu(bctx, pr)),
         ));
-        if (kids && open) projectRows(pr.id, indent + 14, archived: archived);
+        if (kids && open) {
+          projectRows(pr.id, indent + 14, archived: archived);
+          for (final sec in secs) {
+            rows.add(Builder(
+              builder: (bctx) => item('section:${sec.id}', Icons.segment, sec.name,
+                  iconColor: recColor(pr.color).withValues(alpha: 0.8),
+                  count: countFor('section:${sec.id}'),
+                  indent: indent + 14,
+                  onMenu: () => sectionMenu(bctx, context, sec)),
+            ));
+          }
+        }
       }
     }
 
@@ -210,6 +232,7 @@ class _SidebarState extends State<Sidebar> {
             item('inbox', Icons.inbox_outlined, 'Inbox', iconColor: const Color(0xFF4A8CF2), count: countFor('inbox')),
             item('today', Icons.today, 'Today', iconColor: tk.ok, count: countFor('today')),
             item('upcoming', Icons.date_range_outlined, 'Upcoming', iconColor: const Color(0xFFA78BFA)),
+            item('all', Icons.view_list_outlined, 'All tasks', iconColor: const Color(0xFF38BDF8), count: countFor('all')),
             item('completed', Icons.task_alt, 'Completed', iconColor: tk.sec),
             if (favs.isNotEmpty) ...[header('Favourites', true, () {}), ...favs],
             header('My projects', projectsOpen, () => setState(() => projectsOpen = !projectsOpen), onAdd: () => editProject(context, null), addTip: 'New project'),
@@ -249,6 +272,7 @@ class _SidebarState extends State<Sidebar> {
       ('Edit project', Icons.edit_outlined, 'edit'),
       ('Add section', Icons.segment, 'section'),
       ('Add sub-project', Icons.subdirectory_arrow_right, 'sub'),
+      if (pr.parent != null) ('Make it its own project', Icons.north_west, 'out'),
       (pr.favorite ? 'Remove from favourites' : 'Add to favourites', pr.favorite ? Icons.star : Icons.star_border, 'fav'),
       ('Move up', Icons.arrow_upward, 'up'),
       ('Move down', Icons.arrow_downward, 'down'),
@@ -268,6 +292,8 @@ class _SidebarState extends State<Sidebar> {
         if (name != null && name.isNotEmpty) st.create(T.section, {'name': name, 'project': pr.id, 'order': st.nextOrder(st.sectionsOf(pr.id))});
       case 'sub':
         await editProject(context, null, parent: pr.id);
+      case 'out':
+        projectOut(pr);
       case 'fav':
         st.update(pr, {'favorite': !pr.favorite});
       case 'up':
@@ -633,6 +659,7 @@ class _ListAreaState extends State<ListArea> {
       ('Edit project', Icons.edit_outlined, 'edit'),
       ('Add section', Icons.segment, 'section'),
       ('Comments on the project', Icons.chat_bubble_outline, 'comments'),
+      if (pr.parent != null) ('Make it its own project', Icons.north_west, 'out'),
       ('Export as CSV (Todoist template)', Icons.download_outlined, 'csv'),
       if (!pr.inbox) (pr.archived ? 'Unarchive' : 'Archive', Icons.archive_outlined, 'archive'),
       if (!pr.inbox) ('Delete project', Icons.delete_outline, 'delete'),
@@ -646,6 +673,8 @@ class _ListAreaState extends State<ListArea> {
         if (name != null && name.isNotEmpty) st.create(T.section, {'name': name, 'project': pr.id, 'order': st.nextOrder(st.sectionsOf(pr.id))});
       case 'comments':
         await showProjectComments(context, pr);
+      case 'out':
+        projectOut(pr);
       case 'csv':
         await exportProjectCsv(pr);
       case 'archive':
@@ -724,7 +753,10 @@ class _ListAreaState extends State<ListArea> {
     return DragTarget<List<String>>(
       onWillAcceptWithDetails: (_) => true,
       onAcceptWithDetails: (d) => dropInto(d.data, g, null),
-      builder: (context, cand, _) => Container(
+      builder: (context, cand, _) => GestureDetector(
+        // Right-click a section's heading for its menu.
+        onSecondaryTapUp: sec == null ? null : (_) => _sectionMenu(context, sec),
+        child: Container(
         margin: const EdgeInsets.fromLTRB(0, 20, 0, 2),
         padding: const EdgeInsets.only(bottom: 6),
         decoration: BoxDecoration(
@@ -760,11 +792,14 @@ class _ListAreaState extends State<ListArea> {
             Builder(builder: (b) => IconBtn(Icons.more_horiz, size: 15, box: 24, onTap: () => _sectionMenu(b, sec))),
         ]),
       ),
+      ),
     );
   }
 
   Future<void> _sectionMenu(BuildContext anchor, Section s) async {
     final r = await menuAt(anchor, [
+      ('Make it its own project', Icons.north_west, 'out'),
+      ('-', null, '-'),
       ('Rename section', Icons.edit_outlined, 'rename'),
       ('Move up', Icons.arrow_upward, 'up'),
       ('Move down', Icons.arrow_downward, 'down'),
@@ -774,6 +809,9 @@ class _ListAreaState extends State<ListArea> {
     ]);
     if (!mounted) return;
     switch (r) {
+      case 'out':
+        final id = sectionToProject(s);
+        Nav.I.openList('project:$id');
       case 'rename':
         final n = await ask(context, 'Rename section', initial: s.name, confirmLabel: 'Save');
         if (n != null && n.isNotEmpty) st.update(s, {'name': n});
@@ -987,7 +1025,7 @@ class TaskRow extends StatelessWidget {
         onTap: () {
           if (ctrlDown) return nav.tick(t.id);
           if (shiftDown) return nav.tick(t.id, range: true);
-          nav.openTask(t.id);
+          tapTask(context, t.id);
         },
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
@@ -1143,7 +1181,7 @@ class TaskCard extends StatelessWidget {
         onTap: () {
           if (ctrlDown) return nav.tick(t.id);
           if (shiftDown) return nav.tick(t.id, range: true);
-          nav.openTask(t.id);
+          tapTask(context, t.id);
         },
         onSecondaryTapUp: (_) => taskMenu(context, t),
         child: MouseRegion(
@@ -1670,4 +1708,48 @@ bool taskKeys(BuildContext context, LogicalKeyboardKey k) {
       return false;
   }
   return true;
+}
+
+
+/// Turns a sub-project into a project of its own (at the top level).
+void projectOut(Project pr) {
+  st.update(pr, {'parent': null, 'order': st.nextOrder(st.childProjects(null))}, kind: 'move');
+  toastAction('"${pr.name}" is its own project now', 'Undo', () => st.undo());
+}
+
+/// Turns a section into a project of its own, with all its tasks.
+String sectionToProject(Section s) {
+  final parent = st.project(s.project);
+  final id = st.batch(() {
+    final id = st.create(T.project, {'name': s.name, 'color': parent?.color ?? 'charcoal', 'order': st.nextOrder(st.childProjects(null))});
+    final moved = st.allTasks.where((t) => t.section == s.id && !t.deleted).toList();
+    final all = <Task>{for (final t in moved) ...[t, ...st.descendants(t.id)]};
+    for (final t in all) {
+      st.update(t, {'project': id, 'section': null}, kind: 'move');
+    }
+    st.delete(s);
+    return id;
+  });
+  toastAction('"${s.name}" is its own project now', 'Undo', () => st.undo());
+  return id;
+}
+
+/// A section's menu in the sidebar.
+Future<void> sectionMenu(BuildContext anchor, BuildContext context, Section s) async {
+  final r = await menuAt(anchor, [
+    ('Make it its own project', Icons.north_west, 'out'),
+    ('Rename section', Icons.edit_outlined, 'rename'),
+    ('Delete section', Icons.delete_outline, 'delete'),
+  ]);
+  if (!context.mounted) return;
+  switch (r) {
+    case 'out':
+      final id = sectionToProject(s);
+      Nav.I.openList('project:$id');
+    case 'rename':
+      final n = await ask(context, 'Rename section', initial: s.name, confirmLabel: 'Save');
+      if (n != null && n.isNotEmpty) st.update(s, {'name': n});
+    case 'delete':
+      await deleteWithConfirm(context, s);
+  }
 }
