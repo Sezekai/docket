@@ -1,3 +1,8 @@
+# 1.4.2
+
+- Middle-click a task (in any list, board or grid, or a sub-task or parent in the side panel) to open it in its own window.
+- The docket inside the logo is a little bigger.
+
 # 1.4.1
 
 - The logo is back to the original design (a dark docket on a rounded square), now always in the violet-to-blue gradient: in the app, the window and taskbar, the tray, the exe and the phone's app icon. It no longer changes with the accent colour.

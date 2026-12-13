@@ -1022,6 +1022,8 @@ class TaskRow extends StatelessWidget {
     final kids = st.childrenOf(t.id);
     final row = Hoverable(
       builder: (h) => GestureDetector(
+        // Middle-click: open it in its own window.
+        onTertiaryTapUp: (_) => openTaskWindow(context, t.id),
         onTap: () {
           if (ctrlDown) return nav.tick(t.id);
           if (shiftDown) return nav.tick(t.id, range: true);
@@ -1178,6 +1180,8 @@ class TaskCard extends StatelessWidget {
     final ticked = nav.ticked.contains(t.id);
     final card = Hoverable(
       builder: (h) => GestureDetector(
+        // Middle-click: open it in its own window.
+        onTertiaryTapUp: (_) => openTaskWindow(context, t.id),
         onTap: () {
           if (ctrlDown) return nav.tick(t.id);
           if (shiftDown) return nav.tick(t.id, range: true);

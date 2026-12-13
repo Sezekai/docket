@@ -491,6 +491,7 @@ class _TaskDetailState extends State<TaskDetail> {
         Hoverable(
           builder: (h) => GestureDetector(
             onTap: () => _go(chain[i].id),
+            onTertiaryTapUp: widget.popup ? null : (_) => openTaskWindow(context, chain[i].id),
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
               child: Container(
@@ -521,6 +522,7 @@ class _TaskDetailState extends State<TaskDetail> {
       out.add(Hoverable(
         builder: (h) => GestureDetector(
           onTap: () => _go(k.id),
+          onTertiaryTapUp: widget.popup ? null : (_) => openTaskWindow(context, k.id),
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: Container(
@@ -872,6 +874,12 @@ class _TaskPopupState extends State<_TaskPopup> {
       ),
     );
   }
+}
+
+/// Opens a task in its own window, closing the side panel.
+void openTaskWindow(BuildContext context, String id) {
+  Nav.I.closeTask();
+  showTaskPopup(context, id);
 }
 
 String? _lastTapId;
