@@ -25,45 +25,7 @@ void main() {
 
   Job job() => Job('test', (_) async => null);
 
-  test('Todoist export ZIP adds tasks and history without duplicates', () async {
-    final data = {
-      'projects': [
-        {'id': '1', 'name': 'Inbox', 'inbox_project': true, 'color': 'charcoal'},
-        {'id': '2', 'name': 'Bills', 'color': 'red', 'view_style': 'board', 'child_order': 1},
-      ],
-      'sections': [
-        {'id': '7', 'name': 'Monthly', 'project_id': '2', 'section_order': 1},
-      ],
-      'items': [
-        {'id': '10', 'content': 'Pay rent', 'project_id': '2', 'section_id': '7', 'priority': 4, 'labels': ['money'],
-          'due': {'date': '2026-12-01', 'is_recurring': true, 'string': 'every 1st'}, 'added_at': '2024-01-01T10:00:00Z'},
-        {'id': '11', 'content': 'Old task', 'project_id': '1', 'checked': true, 'completed_at': '2018-05-01T09:00:00Z', 'added_at': '2018-04-01T09:00:00Z'},
-      ],
-      'activities': [
-        {'id': 501, 'event_type': 'completed', 'object_type': 'item', 'object_id': '10', 'event_date': '2017-11-01T09:00:00Z', 'extra_data': {'content': 'Pay rent'}},
-        {'id': 502, 'event_type': 'updated', 'object_type': 'item', 'object_id': '10', 'event_date': '2017-10-01T09:00:00Z', 'extra_data': {'content': 'Pay rent'}},
-      ],
-    };
-    final arc = Archive()..add(ArchiveFile.bytes('export/account.json', utf8.encode(jsonEncode(data))));
-    final zipPath = '${dir.path}/export.zip';
-    File(zipPath).writeAsBytesSync(ZipEncoder().encode(arc));
-    final imp = TodoistImporter(s);
-    final r = await imp.importExportZip(zipPath, job());
-    expect(r.tasks, 1);
-    expect(r.completed, 1);
-    final rent = s.task('td:10')!;
-    expect(rent.priority, 1);
-    expect(rent.due!.rule!.monthDays, [1]);
-    expect(s.section(rent.section)!.name, 'Monthly');
-    expect(s.task('td:11')!.project, s.inbox.id);
-    expect(s.project('td:2')!.view, 'board');
-    final completions = s.completionsOf('td:10');
-    expect(completions.length, 1, reason: 'the old completion of the repeating task is in its history');
-    expect(s.history(OpQuery(eid: 'td:11', kinds: {'complete'})).length, 1);
-    // Again: nothing new.
-    final r2 = await TodoistImporter(s).importExportZip(zipPath, job());
-    expect(r2.tasks + r2.completed + r2.history, 0);
-  });
+  // The data export is covered by export_safe_test.dart (Todoist's real layout).
 
   test('Todoist CSV template', () {
     const csv = 'TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE\r\n'
