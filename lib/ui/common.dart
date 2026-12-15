@@ -16,6 +16,7 @@ import '../core/settings.dart';
 import '../core/platform.dart';
 import '../core/store.dart';
 import '../core/sync_service.dart';
+import '../core/updates.dart';
 import 'look.dart';
 import 'widgets.dart';
 
@@ -717,4 +718,86 @@ bool get shiftDown => HardwareKeyboard.instance.isShiftPressed;
 Future<void> copyText(String s) async {
   await Clipboard.setData(ClipboardData(text: s));
   toast('Copied');
+}
+
+
+/// Opens the download page of the newest release.
+void openUpdatePage() => launchUrl(Uri.parse(Updates.I.pageUrl), mode: LaunchMode.externalApplication);
+
+/// Checks for a newer Docket a few seconds after start-up, and says so.
+void checkForUpdateSoon() {
+  Timer(const Duration(seconds: 4), () async {
+    await Updates.I.check();
+    if (Updates.I.available) toastAction('Docket ${Updates.I.latest} is out (you have ${Updates.I.current})', 'Update', openUpdatePage);
+  });
+}
+
+/// The version, and an Update button when there's a newer one: for Settings.
+class VersionBox extends StatelessWidget {
+  const VersionBox({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Updates.I,
+        builder: (_, _) {
+          final u = Updates.I;
+          final status = u.checking
+              ? 'Checking for updates…'
+              : u.available
+                  ? 'Docket ${u.latest} is out.'
+                  : u.error != null
+                      ? 'Couldn\'t check for updates: ${u.error}'
+                      : u.checkedAt != null
+                          ? 'This is the newest version.'
+                          : '';
+          return SizedBox(
+            width: double.infinity,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Docket ${u.current}', style: ts(w: FontWeight.w600)),
+            if (status.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(status, style: ts(size: 12, c: u.available ? lk.acc : (u.error != null ? tk.warn : tk.faint))),
+            ],
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (u.available) Btn.primary('Update to ${u.latest}', icon: Icons.system_update_alt, onTap: openUpdatePage),
+              Btn('Check for updates', icon: Icons.refresh, onTap: u.checking ? null : u.check),
+            ]),
+            if (u.available)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(isPhone ? 'Opens the download page: get the .apk file and open it to install over this one.' : 'Opens the download page: get the Windows .zip and replace your App folder.',
+                    style: ts(size: 12, c: tk.faint)),
+              ),
+          ]),
+          );
+        },
+      );
+}
+
+/// In the PC's status bar: shows only when there's a newer Docket.
+class UpdateChip extends StatelessWidget {
+  const UpdateChip({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Updates.I,
+        builder: (_, _) => !Updates.I.available
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: Tooltip(
+                  message: 'Open the download page for Docket ${Updates.I.latest}',
+                  child: GestureDetector(
+                    onTap: openUpdatePage,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.system_update_alt, size: 15 * sc, color: lk.acc),
+                        const SizedBox(width: 6),
+                        Text('Update to ${Updates.I.latest}', style: ts(c: lk.acc, w: FontWeight.w600)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+      );
 }

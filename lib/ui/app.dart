@@ -771,6 +771,7 @@ class StatusBar extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          const UpdateChip(),
           const SyncChip(),
           const SizedBox(width: 14),
           ListenableBuilder(

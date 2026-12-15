@@ -616,8 +616,8 @@ class DocketLogo extends StatelessWidget {
   Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: LogoPainter(logoColours));
 }
 
-/// The logo: a rounded square in the violet-to-blue gradient, a dark docket
-/// on it, a heading line and a tick. Always the same colours, everywhere.
+/// The logo: a dark docket with a thin violet-to-blue edge, a heading line
+/// and a tick, filling its square top to bottom. The same everywhere.
 class LogoPainter extends CustomPainter {
   LogoPainter(this.accent);
   final List<Color> accent;
@@ -625,15 +625,23 @@ class LogoPainter extends CustomPainter {
   static void paintLogo(Canvas c, double s, List<Color> accent) {
     final cols = accent.length == 1 ? [accent.first, accent.first] : accent;
     final rect = Rect.fromLTWH(0, 0, s, s);
-    c.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(s * 0.225)),
-        Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: cols).createShader(rect));
-    // The docket a little bigger inside its square.
+    // Just the docket, no square behind it: grown to the full height, same shape.
+    const k = 1 / 0.688;
     c.save();
     c.translate(s / 2, s / 2);
-    c.scale(1.15);
+    c.scale(k);
     c.translate(-s / 2, -s / 2);
     final paper = Rect.fromLTRB(s * 0.205, s * 0.156, s * 0.795, s * 0.844);
-    c.drawRRect(RRect.fromRectAndRadius(paper, Radius.circular(s * 0.078)), Paint()..color = const Color(0xFF0B0C0F));
+    final paperShape = RRect.fromRectAndRadius(paper, Radius.circular(s * 0.078));
+    c.drawRRect(paperShape, Paint()..color = const Color(0xFF0B0C0F));
+    // A thin edge in the gradient, so the dark docket shows on dark backgrounds.
+    final edge = s * 0.028 / k;
+    c.drawRRect(
+        paperShape.deflate(edge / 2),
+        Paint()
+          ..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: cols).createShader(rect)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = edge);
     // The tear line.
     final dash = Paint()..color = const Color(0xFF40444C);
     for (var x = s * 0.274; x < s * 0.74; x += s * 0.07) {

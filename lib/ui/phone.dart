@@ -8,6 +8,7 @@ import '../core/settings.dart';
 import '../core/store.dart';
 import '../core/sync.dart';
 import '../core/sync_service.dart';
+import '../core/updates.dart';
 import 'app.dart';
 import 'common.dart';
 import 'contracts_page.dart';
@@ -141,7 +142,11 @@ class PhoneHomeState extends State<PhoneHome> with WidgetsBindingObserver {
           NavigationDestination(icon: const Icon(Icons.date_range_outlined), selectedIcon: Icon(Icons.date_range, color: lk.acc), label: 'Upcoming'),
           NavigationDestination(icon: const Icon(Icons.menu_open), selectedIcon: Icon(Icons.menu_open, color: lk.acc), label: 'Browse'),
           NavigationDestination(icon: const Icon(Icons.search), selectedIcon: Icon(Icons.search, color: lk.acc), label: 'Search'),
-          NavigationDestination(icon: const Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings, color: lk.acc), label: 'Settings'),
+          NavigationDestination(
+              icon: ListenableBuilder(
+                  listenable: Updates.I, builder: (_, _) => Badge(isLabelVisible: Updates.I.available, backgroundColor: lk.acc, child: const Icon(Icons.settings_outlined))),
+              selectedIcon: Icon(Icons.settings, color: lk.acc),
+              label: 'Settings'),
         ],
       ),
     );
@@ -664,9 +669,7 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                       child: Text('Appearance', style: ts(size: 18, w: FontWeight.w700)),
                     ),
                     const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: LookPage(embedded: true)),
-                    _card('About', [
-                      Text('Docket ${phoneVersion()}', style: ts(c: tk.sec)),
-                    ]),
+                    _card('About', [const VersionBox()]),
                   ]),
                 ),
               ]);

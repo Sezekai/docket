@@ -1,3 +1,10 @@
+# 1.4.5
+
+- **Logo:** no square behind it any more. The docket itself now fills the full height (same shape), with a thin violet-to-blue edge so it shows on dark backgrounds. The same everywhere: in the app, the taskbar and tray, the exe and the phone's app icon.
+- **Updates:** Docket checks GitHub for a newer version each time it starts, on the PC and the phone. If there is one, a message says so with an Update button, which opens the download page so you can install it yourself. Nothing is downloaded by itself.
+  - PC: Settings → About shows your version, Check for updates and Update; the status bar shows "Update to …" while there's a newer one.
+  - Phone: Settings → About does the same, and the Settings tab gets a dot when there's an update.
+
 # 1.4.4
 
 Phone:

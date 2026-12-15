@@ -84,7 +84,7 @@ class _SettingsPageState extends State<SettingsPage> {
           LayoutBuilder(builder: (context, box) {
             final two = box.maxWidth > 1100;
             final left = [_sync(), _general(), _reminders(), _importExport()];
-            final right = [_storage(), _reset()];
+            final right = [_about(), _storage(), _reset()];
             if (!two) return Column(children: [...left, ...right]);
             return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: Column(children: left)),
@@ -167,6 +167,8 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
     ]);
   }
+
+  Widget _about() => _section('About', 'Docket checks for a newer version each time it starts. Nothing is downloaded by itself.', [const VersionBox()]);
 
   Widget _general() => _section('General', 'How dates read and where Docket opens', [
         FormRow('Opens on', Seg<String>(value: cfg.home, items: const [('today', 'Today'), ('inbox', 'Inbox'), ('upcoming', 'Upcoming')], onChanged: (v) => _set(() => cfg.home = v))),

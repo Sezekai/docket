@@ -24,10 +24,11 @@ import 'core/settings.dart';
 import 'core/store.dart';
 import 'core/sync.dart';
 import 'core/sync_service.dart';
+import 'core/updates.dart';
 import 'core/win_screen.dart';
 import 'ui/app.dart';
 import 'ui/app_icon.dart';
-import 'ui/common.dart' show toggleDone, openSyncSettings;
+import 'ui/common.dart' show toggleDone, openSyncSettings, checkForUpdateSoon;
 import 'ui/look.dart';
 import 'ui/pickers.dart' show pickDue, pickLabels, pickDay;
 import 'ui/task_detail.dart' show showTaskPopup;
@@ -76,6 +77,7 @@ Future<void> main(List<String> args) async {
     AppPaths.I = AppPaths.resolve();
   }
   AppLog.I.init(AppPaths.I.logs);
+  Updates.I.current = appVersion;
   AppLog.I.info('Docket $appVersion starting. Data: ${AppPaths.I.data} · Attachments: ${AppPaths.I.attachments}');
   _finishDataMove();
   FlutterError.onError = (d) {
@@ -173,6 +175,7 @@ Future<void> main(List<String> args) async {
       await (isPhone ? _runPhoneSelftest() : _runSelftest());
       return;
     }
+    checkForUpdateSoon();
     if (isPhone) {
       await _startPhone();
       return;
