@@ -1,3 +1,10 @@
+# 1.4.4
+
+Phone:
+- The add-task sheet sits just above the keyboard when it's open, and above the phone's navigation bar when it's closed, instead of sinking to the very bottom.
+- Date, deadline, labels, project, priority, reminders and duration pickers and all menus now come up from the bottom as a sheet. The keyboard closes first so they have the whole screen; they're never hidden behind the keyboard or cut off, and they scroll if there's more than fits.
+- Pickers no longer open the keyboard by themselves: it only comes up when you tap a search or date box.
+
 # 1.4.3
 
 - **Adding the Todoist data export is now safe to do after you've been using Docket.** It reads Todoist's real export layout and shows what it will add before anything changes. It only adds history (past completions, changes and additions) and, if you want, older completed tasks Docket never had. Anything Docket has or had (tasks, projects, labels, filters, reminders, including ones you've edited, completed or deleted) is never changed or brought back, and no labels are made. Adding the same export twice adds nothing the second time.

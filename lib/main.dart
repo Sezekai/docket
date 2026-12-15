@@ -29,6 +29,7 @@ import 'ui/app.dart';
 import 'ui/app_icon.dart';
 import 'ui/common.dart' show toggleDone, openSyncSettings;
 import 'ui/look.dart';
+import 'ui/pickers.dart' show pickDue, pickLabels, pickDay;
 import 'ui/task_detail.dart' show showTaskPopup;
 import 'ui/look_page.dart';
 import 'ui/contracts_page.dart';
@@ -559,6 +560,22 @@ Future<void> _runPhoneSelftest() async {
     navKey.currentState!.pop();
     unawaited(phoneAdd(ctx, day: Day.today()));
     await _screenshot('phone-add');
+    // The pickers, from the add sheet, without and with the keyboard up.
+    for (final kb in [0.0, 300.0]) {
+      fakeKeyboard.value = kb;
+      final tag = kb > 0 ? '-kb' : '';
+      await _screenshot('phone-add$tag');
+      unawaited(pickDue(navKey.currentContext!, null));
+      await _screenshot('phone-due$tag');
+      navKey.currentState!.pop();
+      unawaited(pickLabels(navKey.currentContext!, const []));
+      await _screenshot('phone-labels$tag');
+      navKey.currentState!.pop();
+      unawaited(pickDay(navKey.currentContext!, null));
+      await _screenshot('phone-deadline$tag');
+      navKey.currentState!.pop();
+    }
+    fakeKeyboard.value = 0;
     navKey.currentState!.pop();
     // Completing from the list.
     final t = Store.I.openTasks.firstWhere((t) => !(t.due?.recurring ?? false));

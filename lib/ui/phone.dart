@@ -31,10 +31,18 @@ class PhoneApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           title: 'Docket',
           theme: Look.I.themeData(),
-          builder: (context, child) => Stack(children: [
-            Positioned.fill(child: child ?? const SizedBox()),
-            const ToastLayer(),
-          ]),
+          builder: (context, child) {
+            final page = Stack(children: [
+              Positioned.fill(child: child ?? const SizedBox()),
+              const ToastLayer(),
+            ]);
+            // Self-test only: pretend the keyboard is open.
+            return ValueListenableBuilder<double>(
+              valueListenable: fakeKeyboard,
+              builder: (context, kb, _) =>
+                  kb <= 0 ? page : MediaQuery(data: MediaQuery.of(context).copyWith(viewInsets: EdgeInsets.only(bottom: kb)), child: page),
+            );
+          },
           home: const PhoneHome(),
         ),
       );
@@ -140,6 +148,9 @@ class PhoneHomeState extends State<PhoneHome> with WidgetsBindingObserver {
   }
 }
 
+/// Self-test only: how tall a pretend keyboard is (0 = none).
+final fakeKeyboard = ValueNotifier<double>(0);
+
 Color get onAccent => lk.light ? Colors.white : Colors.black;
 
 /// Adds a task: the quick-add editor in a sheet over the keyboard.
@@ -148,10 +159,14 @@ Future<void> phoneAdd(BuildContext context, {String? project, String? section, D
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
+    useSafeArea: true,
     builder: (c) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
+      // Above the keyboard when it's open, and above the phone's navigation
+      // bar when it's closed, so it never sinks to the very bottom.
+      padding: EdgeInsets.only(
+          bottom: MediaQuery.of(c).viewInsets.bottom > 0 ? MediaQuery.of(c).viewInsets.bottom : MediaQuery.of(c).viewPadding.bottom),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
         child: Material(
           color: Colors.transparent,
           child: TaskEditor(

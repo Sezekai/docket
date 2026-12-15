@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/platform.dart';
 import '../core/dates.dart';
 import '../core/model.dart';
 import '../core/quickadd.dart';
@@ -144,7 +145,7 @@ class _DuePickerState extends State<_DuePicker> {
             padding: const EdgeInsets.all(8),
             child: Field(
               controller: ctl,
-              autofocus: true,
+              autofocus: !isPhone, // On the phone the keyboard only opens when you tap it.
               hint: 'Type a date: fri 5pm, every mon, jan 5…',
               onChanged: (v) => setState(() => typed = parseDue(v, opts: cfg.dateOpts)),
               onSubmitted: (_) {
@@ -275,7 +276,8 @@ class _DayPickerState extends State<_DayPicker> {
   final ctl = TextEditingController();
   Day? typed;
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => SingleChildScrollView(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -283,7 +285,7 @@ class _DayPickerState extends State<_DayPicker> {
             padding: const EdgeInsets.all(8),
             child: Field(
               controller: ctl,
-              autofocus: true,
+              autofocus: !isPhone, // On the phone the keyboard only opens when you tap it.
               hint: 'Type a date: 31 dec, next month…',
               onChanged: (v) => setState(() => typed = parseDue(v, opts: cfg.dateOpts)?.date),
               onSubmitted: (_) {
@@ -303,6 +305,7 @@ class _DayPickerState extends State<_DayPicker> {
           ],
           const SizedBox(height: 6),
         ],
+      ),
       );
 }
 
@@ -364,7 +367,7 @@ class _ProjectPickerState extends State<_ProjectPicker> {
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Padding(
         padding: const EdgeInsets.all(8),
-        child: Field(hint: 'Find a project', autofocus: true, icon: Icons.search, onChanged: (v) => setState(() => q = v.toLowerCase().trim())),
+        child: Field(hint: 'Find a project', autofocus: !isPhone, icon: Icons.search, onChanged: (v) => setState(() => q = v.toLowerCase().trim())),
       ),
       Flexible(child: ListView(shrinkWrap: true, padding: const EdgeInsets.only(bottom: 6), children: rows)),
     ]);
@@ -395,7 +398,7 @@ class _LabelPickerState extends State<_LabelPicker> {
         padding: const EdgeInsets.all(8),
         child: Field(
           hint: 'Find or make a label',
-          autofocus: true,
+          autofocus: !isPhone, // On the phone the keyboard only opens when you tap it.
           icon: Icons.label_outline,
           onChanged: (v) => setState(() => q = v.toLowerCase().trim()),
           onSubmitted: (v) {

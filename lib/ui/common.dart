@@ -119,6 +119,7 @@ extension ToastAction on Toasts {
 
 /// Opens [builder] as a pop-up next to the widget with [anchor]'s context.
 Future<T?> popupAt<T>(BuildContext anchor, Widget Function(BuildContext context) builder, {double width = 300, bool above = false}) {
+  if (isPhone) return _phoneSheet<T>(anchor, builder);
   final box = anchor.findRenderObject() as RenderBox?;
   final overlay = Navigator.of(anchor).overlay!.context.findRenderObject() as RenderBox;
   final rect = box == null ? Rect.zero : box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
@@ -129,7 +130,8 @@ Future<T?> popupAt<T>(BuildContext anchor, Widget Function(BuildContext context)
     barrierColor: Colors.transparent,
     transitionDuration: const Duration(milliseconds: 120),
     pageBuilder: (ctx, _, _) {
-      final screen = MediaQuery.of(ctx).size;
+      final mq = MediaQuery.of(ctx);
+      final screen = Size(mq.size.width, mq.size.height - mq.viewInsets.bottom);
       var left = rect.left;
       if (left + width > screen.width - 8) left = screen.width - width - 8;
       if (left < 8) left = 8;
@@ -160,6 +162,53 @@ Future<T?> popupAt<T>(BuildContext anchor, Widget Function(BuildContext context)
       );
     },
     transitionBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+  );
+}
+
+/// On the phone, pickers and menus come up from the bottom as a sheet: the
+/// keyboard closes first so they get the whole screen, and if a picker's own
+/// search box brings the keyboard back, the sheet rides up above it and
+/// shrinks to fit. It never goes under the keyboard or the navigation bar.
+Future<T?> _phoneSheet<T>(BuildContext anchor, Widget Function(BuildContext context) builder) {
+  FocusManager.instance.primaryFocus?.unfocus();
+  return showModalBottomSheet<T>(
+    context: anchor,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      final mq = MediaQuery.of(ctx);
+      final kb = mq.viewInsets.bottom;
+      final room = mq.size.height - kb - mq.padding.top - 24;
+      return Padding(
+        padding: EdgeInsets.only(bottom: kb > 0 ? kb : mq.viewPadding.bottom),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 600, maxHeight: (kb > 0 ? room : room * 0.85).clamp(200.0, double.infinity)),
+            child: Material(
+              color: tk.panel,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(lk.rPanel + 4), bottom: Radius.circular(kb > 0 ? 0 : lk.rPanel)),
+                  side: BorderSide(color: tk.line2)),
+              clipBehavior: Clip.antiAlias,
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                // A grab handle, like other phone sheets.
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 8, bottom: 4),
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(color: tk.line2, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+                Flexible(child: builder(ctx)),
+              ]),
+            ),
+          ),
+        ),
+      );
+    },
   );
 }
 
