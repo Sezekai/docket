@@ -29,6 +29,7 @@ import 'core/win_screen.dart';
 import 'ui/app.dart';
 import 'ui/app_icon.dart';
 import 'ui/common.dart' show toggleDone, openSyncSettings, checkForUpdateSoon;
+import 'ui/widgets.dart' show logoColours;
 import 'ui/look.dart';
 import 'ui/pickers.dart' show pickDue, pickLabels, pickDay;
 import 'ui/task_detail.dart' show showTaskPopup;
@@ -123,6 +124,13 @@ Future<void> main(List<String> args) async {
     if (font != null) Look.I.cur.fontSize = font;
     final acc = accentPresets[Platform.environment['DOCKET_SHOT_ACCENT'] ?? ''];
     if (acc != null) Look.I.cur.accent = [...acc];
+    // A whole theme file, and logo colours, for mock-ups.
+    final themeFile = Platform.environment['DOCKET_SHOT_THEME'];
+    if (themeFile != null && File(themeFile).existsSync()) {
+      Look.I.cur = ThemeSpec.fromJson(jsonDecode(File(themeFile).readAsStringSync()) as Map)..fontSize = font ?? 13;
+    }
+    final logo = Platform.environment['DOCKET_SHOT_LOGO'];
+    if (logo != null) logoColours = [for (final h in logo.split(',')) hexColor(h.trim())];
   }
   Nav.I.list = Settings.I.home;
 

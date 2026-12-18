@@ -107,7 +107,7 @@ class _LookPageState extends State<LookPage> {
   Widget _themeList(bool fill, List<Widget> kids) => fill ? Expanded(child: ListView(children: kids)) : Column(children: kids);
 
   Widget _themes({bool fill = true}) {
-    final all = [ThemeSpec.defaults(), ...L.saved];
+    final all = [ThemeSpec.defaults(), ...ThemeSpec.builtIns(), ...L.saved];
     return Container(
       margin: fill ? const EdgeInsets.fromLTRB(12, 0, 0, 12) : const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(color: tk.panel, borderRadius: BorderRadius.circular(lk.rPanel), border: Border.all(color: tk.line)),
@@ -118,6 +118,8 @@ class _LookPageState extends State<LookPage> {
               Hoverable(
                 builder: (h) {
                   final isDefault = identical(s, all.first);
+                  // Themes that come with Docket can be copied or exported, not changed.
+                  final builtIn = !isDefault && !L.saved.contains(s);
                   final active = L.active == s.name;
                   final edited = active && L.editedFrom(s);
                   return GestureDetector(
@@ -143,11 +145,11 @@ class _LookPageState extends State<LookPage> {
                           Builder(
                             builder: (b) => IconBtn(Icons.more_horiz, size: 15, box: 24, onTap: () async {
                               final r = await menuAt(b, [
-                                if (edited) ('Update with the current look', Icons.save_outlined, 'update'),
-                                ('Rename', Icons.edit_outlined, 'rename'),
+                                if (edited && !builtIn) ('Update with the current look', Icons.save_outlined, 'update'),
+                                if (!builtIn) ('Rename', Icons.edit_outlined, 'rename'),
                                 ('Duplicate', Icons.copy, 'dup'),
                                 ('Export', Icons.download_outlined, 'export'),
-                                ('Delete', Icons.delete_outline, 'delete'),
+                                if (!builtIn) ('Delete', Icons.delete_outline, 'delete'),
                               ]);
                               if (!mounted) return;
                               switch (r) {
