@@ -129,7 +129,7 @@ jobs:
           Check ((Test-Path $done) -and ((Get-Content $done -Raw) -match "UPDATED $v")) "the new version started after the swap"
           Check (-not (Test-Path (Join-Path $t "Docket\App.old"))) "the old copy was tidied away"
           Get-Content (Join-Path $t "Docket\.update\update.log") -ErrorAction SilentlyContinue
-          Get-ChildItem (Join-Path $env:DOCKET_DATA "logs") -Filter "*.log" -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-String "Update|update" | Select-Object -Last 15 }
+          Get-ChildItem (Join-Path $env:DOCKET_DATA "logs") -File -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName | Select-String "update|Update" | Select-Object -Last 15 }
           Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
 
           # --quit closes a running Docket (that's how Tether closes it before updating).

@@ -461,7 +461,9 @@ class AppUpdater extends ChangeNotifier {
           '-Result', result.path,
         ],
         workingDirectory: appParent,
-        mode: ProcessStartMode.detached,
+        // Not ProcessStartMode.detached: PowerShell started without a console silently doesn't run
+        // (tested on GitHub's Windows machines). It keeps running after this app quits.
+        mode: ProcessStartMode.normal,
       );
       _log('Installing ${cfg.appName} $_readyVersion: ${cfg.appName} closes now${restart ? ' and opens again' : ''}.');
       return true;

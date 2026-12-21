@@ -8,11 +8,12 @@
 
     powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File
       "<AppParent>\.update\apply-update.ps1" -Target "<AppParent>\App" -Staged "<AppParent>\.update\App"
-      -WaitPid 1234 -Start "Docket.exe" -Result "<AppParent>\.update\result.json"
+      -WaitPid "1234,5678" -Start "Docket.exe" -Result "<AppParent>\.update\result.json"
 
   Steps:
-    1. Wait until the app has closed: the -WaitPid processes, and every process running from the
-       App folder (helpers, a second window...). Nothing is changed if they don't close in time.
+    1. Wait until the app has closed: the -WaitPid processes, every process running from the App
+       folder (helpers, a second window...) and any named in -ProcessNames. Nothing is changed if
+       they don't close in time.
     2. Rename App to App.old (a rename on the same drive, so it's instant), then the new folder to App.
        If that fails, App.old is renamed back, so the old version is never lost.
     3. Start the new version (if -Start was given). If it quits with an error within 15 seconds, the
@@ -24,7 +25,8 @@
 param(
   [Parameter(Mandatory = $true)] [string]$Target,
   [Parameter(Mandatory = $true)] [string]$Staged,
-  [int[]]$WaitPid = @(),
+  [string]$WaitPid = '',
+  [string]$ProcessNames = '',
   [string]$Start = '',
   [string]$StartArgs = '',
   [string]$Result = '',
@@ -33,6 +35,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Process ids to wait for: one or more, separated by commas (-File can't pass a PowerShell array).
+$WaitIds = @($WaitPid -split '[,; ]+' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
+# Program names to wait for wherever they run from (Electron portable apps run from a temporary folder),
+# without ".exe", separated by commas. app-info.json "processNames".
+$WaitNames = @($ProcessNames -split '[,;]+' | ForEach-Object { $_.Trim() -replace '\.exe$', '' } | Where-Object { $_ -ne '' })
 $KitVersion = 1
 $Target = [IO.Path]::GetFullPath($Target).TrimEnd('\', '/')
 $Staged = [IO.Path]::GetFullPath($Staged).TrimEnd('\', '/')
@@ -78,6 +85,7 @@ function Running-From([string]$folder) {
     if ($path -and ($path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -or $path.StartsWith($alt, [StringComparison]::OrdinalIgnoreCase))) {
       if ($p.Id -ne $PID) { $found += $p }
     }
+    elseif ($WaitNames -contains $p.ProcessName -and $p.Id -ne $PID) { $found += $p }
   }
   return ,$found
 }
@@ -94,6 +102,12 @@ function Move-Retry([string]$from, [string]$to, [int]$seconds) {
   }
 }
 
+# Any error the script didn't expect is written to the log and the result (nobody sees its console).
+trap {
+  Say ('Unexpected error: ' + $_.Exception.Message + ' (line ' + $_.InvocationInfo.ScriptLineNumber + ')')
+  Finish $false 'error' ('The update stopped with an error: ' + $_.Exception.Message + ' See update.log beside the App folder.')
+}
+
 Say ('Update ' + $From + ' -> ' + $To + ' in ' + $Target + ' (kit ' + $KitVersion + ')')
 
 if (-not (Test-Path -LiteralPath $Staged -PathType Container)) { Finish $false 'checking' ('The new version was not found at ' + $Staged + '. Nothing was changed.') }
@@ -104,7 +118,7 @@ if (-not (Test-Path -LiteralPath $Target -PathType Container)) { Finish $false '
 $until = (Get-Date).AddSeconds($WaitSeconds)
 while ($true) {
   $alive = @()
-  foreach ($id in $WaitPid) { if (Get-Process -Id $id -ErrorAction SilentlyContinue) { $alive += $id } }
+  foreach ($id in $WaitIds) { if (Get-Process -Id $id -ErrorAction SilentlyContinue) { $alive += $id } }
   $others = Running-From $Target
   if ($alive.Count -eq 0 -and $others.Count -eq 0) { break }
   if ((Get-Date) -gt $until) {
