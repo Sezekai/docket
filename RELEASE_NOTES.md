@@ -1,3 +1,8 @@
+# 1.4.8
+
+- **Phone app icon:** the whole page now fits inside the rounded corners your phone gives app icons, instead of having its corners and edges cut off.
+- You can install this from inside Docket: Settings → About → **Update**.
+
 # 1.4.7
 
 - **Update from inside Docket.** When there's a newer version, press **Update** (in the message at start-up, the status bar, or Settings → About):

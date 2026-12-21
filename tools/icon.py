@@ -42,6 +42,13 @@ def draw(s):
             c.new_path(); c.arc(s*x,s*y,s*.05*z,0,2*math.pi); c.set_line_width(s*.028*z*t); c.stroke()
         bar(.47,y,.74,.055*z,ink() if i==0 else faint)
     buf=io.BytesIO(); surf.write_to_png(buf); buf.seek(0); return Image.open(buf).convert('RGBA')
+def draw_padded(size, scale):
+    inner = draw(round(size * scale))
+    out = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    out.paste(inner, ((size - inner.width) // 2, (size - inner.height) // 2), inner)
+    return out
+
+
 if __name__=='__main__':
     draw(1024).save('assets/icon.png')
     sizes=[16,20,24,32,40,48,64,128,256]
@@ -50,7 +57,9 @@ if __name__=='__main__':
     tray=[draw(n) for n in [16,24,32,48,64]]
     tray[-1].save('assets/tray.ico',sizes=[(n,n) for n in [16,24,32,48,64]],append_images=tray[:-1])
     for k,v in {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}.items():
-        draw(v).save(f'android/app/src/main/res/mipmap-{k}/ic_launcher.png')
+        # Phones clip icons to a rounded square, which cut the page's corners: the page is drawn
+        # smaller there, so it sits inside the rounded corners.
+        draw_padded(v, 0.84).save(f'android/app/src/main/res/mipmap-{k}/ic_launcher.png')
     draw(256).save('/tmp/icon_preview.png')
 
 # The phone's notification icon: the same page as a white outline (Android
