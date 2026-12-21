@@ -1,0 +1,17 @@
+name: Probe launching PowerShell from Dart
+on:
+  push:
+    branches: [probe-launch]
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - name: Launch
+        shell: pwsh
+        working-directory: probe
+        run: |
+          dart run launch.dart
+          Start-Sleep 20
+          foreach ($n in "A-detached-hidden","B-detached-plain","C-normal-hidden","D-cmd-start-hidden") { Write-Host "$n : $(if (Test-Path "$n.txt") { 'RAN' } else { 'did not run' })" }
