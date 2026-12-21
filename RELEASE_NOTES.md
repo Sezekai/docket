@@ -1,3 +1,7 @@
+# 1.4.10
+
+- **Phone app icon:** the page is bigger, about as tall as your other app icons. Its border and lines are thicker, so it no longer looks cut off on the left when it's shown small (in a folder's preview).
+
 # 1.4.9
 
 - **Phone app icon, properly this time:** it's now an Android adaptive icon. Your phone shows the whole page inside its rounded corners instead of enlarging it and cutting the edges off. There's still no square behind it.

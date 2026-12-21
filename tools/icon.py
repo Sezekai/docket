@@ -5,13 +5,13 @@ import cairocffi as cairo, io, math
 from PIL import Image
 BG=(0x13,0x2e,0x5e); MK=(0xa9,0xc7,0xe8)
 def mul(c,k,add=0): return tuple(max(0,min(1,v/255*k+add)) for v in c)
-def draw(s):
+def draw(s, edge=.02, t=.75):
     surf=cairo.ImageSurface(cairo.FORMAT_ARGB32,s,s); c=cairo.Context(surf)
     m=tuple(v*0.9 for v in MK)
     def grad(a,b):
         g=cairo.LinearGradient(s*.1,s*.05,s*.9,s*.95); g.add_color_stop_rgb(0,*a); g.add_color_stop_rgb(1,*b); return g
     page=grad(mul(BG,.30),mul(BG,1.25)); ink=lambda: grad(mul(m,1.25,.08),mul(m,.52))
-    r,edge,t,f=.012,.02,.75,.22; x0,y0,x1,y1=.155,.02,.845,.98
+    r,f=.012,.22; x0,y0,x1,y1=.155,.02,.845,.98
     def page_path():
         c.new_path(); c.move_to(s*(x0+r),s*y0); c.line_to(s*(x1-f),s*y0); c.line_to(s*x1,s*(y0+f))
         c.line_to(s*x1,s*(y1-r)); c.arc(s*(x1-r),s*(y1-r),s*r,0,math.pi/2)
@@ -42,8 +42,8 @@ def draw(s):
             c.new_path(); c.arc(s*x,s*y,s*.05*z,0,2*math.pi); c.set_line_width(s*.028*z*t); c.stroke()
         bar(.47,y,.74,.055*z,ink() if i==0 else faint)
     buf=io.BytesIO(); surf.write_to_png(buf); buf.seek(0); return Image.open(buf).convert('RGBA')
-def draw_padded(size, scale):
-    inner = draw(round(size * scale))
+def draw_padded(size, scale, **kw):
+    inner = draw(round(size * scale), **kw)
     out = Image.new('RGBA', (size, size), (0, 0, 0, 0))
     out.paste(inner, ((size - inner.width) // 2, (size - inner.height) // 2), inner)
     return out
@@ -61,10 +61,12 @@ if __name__=='__main__':
         # smaller there, so it sits inside the rounded corners.
         draw_padded(v, 0.84).save(f'android/app/src/main/res/mipmap-{k}/ic_launcher.png')  # Android 7 and older
     # Android 8+: an adaptive icon. Launchers show only the middle 72 of its 108 dp and cut that to
-    # their own shape (Honor's rounded square, Pixel's circle), so the page goes in the middle 56%,
-    # where nothing is cut even by a circle. The background layer is transparent: no square.
+    # their own shape. The page fills 62% of the layer (about 90% of what shows), which fits inside
+    # Honor's rounded square; a perfectly round shape would cut its corners. Phones also show the icon
+    # very small (folder previews), so its border and lines are drawn thicker than on the PC.
+    # The background layer is transparent: no square.
     for k, v in {'mdpi':108,'hdpi':162,'xhdpi':216,'xxhdpi':324,'xxxhdpi':432}.items():
-        draw_padded(v, 0.56).save(f'android/app/src/main/res/mipmap-{k}/ic_launcher_foreground.png')
+        draw_padded(v, 0.62, edge=.045, t=1.15).save(f'android/app/src/main/res/mipmap-{k}/ic_launcher_foreground.png')
     draw(256).save('/tmp/icon_preview.png')
 
 # The phone's notification icon: the same page as a white outline (Android
