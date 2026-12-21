@@ -107,7 +107,10 @@ jobs:
           $rel = @{ tag_name = "v$v"; html_url = "http://127.0.0.1:8765/"; body = "test"; assets = @(@{ name = $zip; size = $size; digest = "sha256:$hash"; browser_download_url = "http://127.0.0.1:8765/$zip" }) }
           [IO.File]::WriteAllText((Join-Path $srv "release.json"), ($rel | ConvertTo-Json -Depth 5))
           $server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1" -WorkingDirectory $srv -PassThru -WindowStyle Hidden
-          Start-Sleep 3
+          # Wait until the stand-in for GitHub answers (it can take a while to start on a busy runner).
+          $up = $false
+          for ($i = 0; $i -lt 60 -and -not $up; $i++) { try { Invoke-WebRequest "http://127.0.0.1:8765/release.json" -UseBasicParsing -TimeoutSec 2 | Out-Null; $up = $true } catch { Start-Sleep 1 } }
+          if (-not $up) { Write-Host "FAIL  the local stand-in for GitHub didn't start"; exit 1 }
           $env:DOCKET_DATA = Join-Path $t "data"
           $env:DOCKET_ROOT = Join-Path $t "root"
           $env:DOCKET_PRETEND_VERSION = "0.0.1"
