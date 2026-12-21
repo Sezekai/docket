@@ -16,6 +16,7 @@ import '../core/store.dart';
 import '../core/sync_service.dart';
 import 'calendar_page.dart';
 import 'common.dart';
+import 'update_ui.dart' show UpdateChip;
 import 'contracts_page.dart';
 import 'history_page.dart';
 import 'look.dart';

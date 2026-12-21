@@ -15,6 +15,7 @@ import '../core/settings.dart';
 import '../core/todoist.dart';
 import 'app.dart';
 import 'common.dart' hide FormRow;
+import 'update_ui.dart' show UpdateBox;
 import 'common.dart' as c show FormRow;
 import 'widgets.dart';
 
@@ -168,7 +169,7 @@ class _SettingsPageState extends State<SettingsPage> {
     ]);
   }
 
-  Widget _about() => _section('About', 'Docket checks for a newer version each time it starts. Nothing is downloaded by itself.', [const VersionBox()]);
+  Widget _about() => _section('About', 'Docket checks for a newer version each time it starts. It downloads one only when you press Update.', [const UpdateBox()]);
 
   Widget _general() => _section('General', 'How dates read and where Docket opens', [
         FormRow('Opens on', Seg<String>(value: cfg.home, items: const [('today', 'Today'), ('inbox', 'Inbox'), ('upcoming', 'Upcoming')], onChanged: (v) => _set(() => cfg.home = v))),

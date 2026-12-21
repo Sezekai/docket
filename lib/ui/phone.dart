@@ -8,7 +8,7 @@ import '../core/settings.dart';
 import '../core/store.dart';
 import '../core/sync.dart';
 import '../core/sync_service.dart';
-import '../core/updates.dart';
+import '../core/app_updater.dart';
 import 'app.dart';
 import 'common.dart';
 import 'contracts_page.dart';
@@ -19,6 +19,7 @@ import 'look_page.dart';
 import 'quick_add.dart';
 import 'task_detail.dart';
 import 'tasks_page.dart' show TaskSummary;
+import 'update_ui.dart';
 import 'widgets.dart';
 
 /// The phone app: the same tasks as the PC, laid out for one hand.
@@ -144,7 +145,7 @@ class PhoneHomeState extends State<PhoneHome> with WidgetsBindingObserver {
           NavigationDestination(icon: const Icon(Icons.search), selectedIcon: Icon(Icons.search, color: lk.acc), label: 'Search'),
           NavigationDestination(
               icon: ListenableBuilder(
-                  listenable: Updates.I, builder: (_, _) => Badge(isLabelVisible: Updates.I.available, backgroundColor: lk.acc, child: const Icon(Icons.settings_outlined))),
+                  listenable: AppUpdater.I, builder: (_, _) => Badge(isLabelVisible: AppUpdater.I.available, backgroundColor: lk.acc, child: const Icon(Icons.settings_outlined))),
               selectedIcon: Icon(Icons.settings, color: lk.acc),
               label: 'Settings'),
         ],
@@ -669,7 +670,7 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                       child: Text('Appearance', style: ts(size: 18, w: FontWeight.w700)),
                     ),
                     const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: LookPage(embedded: true)),
-                    _card('About', [const VersionBox()]),
+                    _card('About', [const UpdateBox()]),
                   ]),
                 ),
               ]);

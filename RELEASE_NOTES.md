@@ -1,3 +1,18 @@
+# 1.4.7
+
+- **Update from inside Docket.** When there's a newer version, press **Update** (in the message at start-up, the status bar, or Settings → About):
+  - **PC:** it downloads from GitHub with a progress bar, percentage, speed, time elapsed and time left (Stop cancels it), checks the download is complete and undamaged, then asks to **Restart now** or **When I quit Docket**. Docket closes for a few seconds, the new version goes in place of the old `App` folder, and Docket opens again. Your tasks, settings and attachments aren't touched. If anything goes wrong, the old version is put back and Docket says why next time it opens. Windows doesn't show a "protected your PC" warning, because Docket downloads the update itself.
+  - **Phone:** it downloads the new APK with the same progress, then Android's installer opens; press **Install**. The first time, Android asks you to allow installing from Docket.
+  - After an update Docket says "Updated to …".
+- **Tether can update Docket from your phone** (Tether 1.1.0 or later): Tether closes Docket properly, updates it and opens it again if it was open.
+- `Docket.exe --quit` closes a running Docket properly (Tether uses this).
+- This is the last version you need to install by hand: unzip it over your Docket folder (replace `App`) once, and from then on use Update.
+
+# 1.4.6
+
+- **New logo:** a page with a folded corner and a short checklist, in navy with ice-blue marks, everywhere: in the app, the taskbar, the tray, the phone's app icon and its notifications.
+- **Two new themes** in Look → Themes: **Midnight Ice** (matching the logo) and **Forest Gold** (gold on dark green). Their backgrounds (Navy, Pine) and accents (Ice, Gold) can also be picked on their own.
+
 # 1.4.5
 
 - **Logo:** no square behind it any more. The docket itself now fills the full height (same shape), with a thin violet-to-blue edge so it shows on dark backgrounds. The same everywhere: in the app, the taskbar and tray, the exe and the phone's app icon.

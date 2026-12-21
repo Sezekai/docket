@@ -78,9 +78,74 @@ jobs:
           $pkg = "package\Docket\App"
           New-Item -ItemType Directory -Force -Path $pkg | Out-Null
           Copy-Item -Recurse "build\windows\x64\runner\Release\*" $pkg
+          # For updates from inside the app and from Tether (app-standards UPDATES.md).
+          Copy-Item "tools\updates\apply-update.ps1" $pkg
+          $info = [ordered]@{ schema = 1; id = "docket"; name = "Docket"; version = $v; repo = "Sezekai/docket"; exe = "Docket.exe"; quitArg = "--quit"; windowsAsset = "-windows.zip"; androidAsset = "-android.apk"; androidPackage = "com.sezekai.docket" }
+          [IO.File]::WriteAllText((Join-Path $pkg "app-info.json"), ($info | ConvertTo-Json))
           Compress-Archive -Path "package\Docket" -DestinationPath "Docket-v$v-windows.zip" -CompressionLevel Optimal
           Compress-Archive -Path "selftest-shots\*" -DestinationPath "selftest-screenshots.zip"
           Get-Item "Docket-v$v-windows.zip" | Format-Table Name, Length
+
+      - name: Test updating from inside the app, and --quit
+        shell: pwsh
+        run: |
+          # An "old" copy (the same build pretending to be 0.0.1) finds this release on a local
+          # stand-in for GitHub, downloads and checks it, closes, has apply-update.ps1 swap its
+          # App folder, and restarts into the new version. Then "Docket.exe --quit" must close
+          # a running Docket.
+          $v = "${{ steps.ver.outputs.version }}"
+          $t = Join-Path $env:RUNNER_TEMP "update-test"
+          $srv = Join-Path $t "srv"
+          New-Item -ItemType Directory -Force -Path $srv | Out-Null
+          Copy-Item -Recurse "package\Docket" (Join-Path $t "Docket")
+          $app = Join-Path $t "Docket\App"
+          Set-Content (Join-Path $app "old-copy.txt") "this file is only in the old copy"
+          $zip = "Docket-v$v-windows.zip"
+          Copy-Item $zip $srv
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          $size = (Get-Item $zip).Length
+          $rel = @{ tag_name = "v$v"; html_url = "http://127.0.0.1:8765/"; body = "test"; assets = @(@{ name = $zip; size = $size; digest = "sha256:$hash"; browser_download_url = "http://127.0.0.1:8765/$zip" }) }
+          [IO.File]::WriteAllText((Join-Path $srv "release.json"), ($rel | ConvertTo-Json -Depth 5))
+          $server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1" -WorkingDirectory $srv -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          $env:DOCKET_DATA = Join-Path $t "data"
+          $env:DOCKET_ROOT = Join-Path $t "root"
+          $env:DOCKET_PRETEND_VERSION = "0.0.1"
+          $env:DOCKET_UPDATE_API = "http://127.0.0.1:8765/release.json"
+          $p = Start-Process (Join-Path $app "Docket.exe") -ArgumentList "--selftest-update" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host "The old copy didn't finish downloading" }
+          Write-Host "Old copy exited with $($p.ExitCode)"
+          $result = Join-Path $t "Docket\.update\result.json"
+          $deadline = (Get-Date).AddSeconds(120)
+          while (-not (Test-Path $result) -and (Get-Date) -lt $deadline) { Start-Sleep 2 }
+          $fail = $false
+          function Check($ok, $what) { if ($ok) { Write-Host "OK    $what" } else { Write-Host "FAIL  $what"; $script:fail = $true } }
+          Check ($p.ExitCode -eq 0) "the old copy downloaded, checked and started the install"
+          Check (Test-Path $result) "apply-update.ps1 wrote its result"
+          if (Test-Path $result) { $r = Get-Content $result -Raw | ConvertFrom-Json; Write-Host "Result: $($r | ConvertTo-Json -Compress)"; Check ($r.ok -eq $true) "the update succeeded" }
+          Check (-not (Test-Path (Join-Path $app "old-copy.txt"))) "the App folder was replaced"
+          Check (((Get-Content (Join-Path $app "app-info.json") -Raw | ConvertFrom-Json).version) -eq $v) "the App folder holds $v"
+          $done = Join-Path $env:DOCKET_DATA "logs\update-selftest.txt"
+          Check ((Test-Path $done) -and ((Get-Content $done -Raw) -match "UPDATED $v")) "the new version started after the swap"
+          Check (-not (Test-Path (Join-Path $t "Docket\App.old"))) "the old copy was tidied away"
+          Get-Content (Join-Path $t "Docket\.update\update.log") -ErrorAction SilentlyContinue
+          Get-ChildItem (Join-Path $env:DOCKET_DATA "logs") -Filter "*.log" -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName | Select-String "Update|update" | Select-Object -Last 15 }
+          Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
+
+          # --quit closes a running Docket (that's how Tether closes it before updating).
+          Remove-Item Env:DOCKET_PRETEND_VERSION, Env:DOCKET_UPDATE_API
+          $env:DOCKET_DATA = Join-Path $t "data-quit"
+          $run = Start-Process (Join-Path $app "Docket.exe") -PassThru
+          Start-Sleep 12
+          Check (-not $run.HasExited) "Docket started normally"
+          $q = Start-Process (Join-Path $app "Docket.exe") -ArgumentList "--quit" -PassThru
+          Check ($q.WaitForExit(20000)) "Docket.exe --quit returned"
+          Check ($run.WaitForExit(30000)) "the running Docket closed when asked"
+          if (-not $run.HasExited) { $run.Kill() }
+          # --quit with nothing running must not open Docket.
+          $q2 = Start-Process (Join-Path $app "Docket.exe") -ArgumentList "--quit" -PassThru
+          Check ($q2.WaitForExit(20000)) "--quit with nothing running exits by itself"
+          if ($fail) { exit 1 }
 
       - uses: actions/upload-artifact@v4
         with:

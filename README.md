@@ -10,9 +10,9 @@ Docket runs on Windows and Android, kept in step through your own Google Drive. 
 2. Unzip it anywhere (for example `E:\Docket`). You get `Docket\App\Docket.exe`.
 3. Run `Docket.exe`. There's no installer and nothing goes in the registry.
 
-To update, replace the `App` folder with the new one. Your tasks and settings live outside it and stay.
+To update, press **Update** when Docket says there's a new version (or Settings → About): it downloads, checks and installs it, then reopens. By hand: replace the `App` folder with the new one. Your tasks and settings live outside it and stay. Tether can also update Docket from your phone.
 
-On the phone, download `Docket-vX.Y.Z-android.apk` from the same page and open it. Updates install over the old version and keep everything.
+On the phone, download `Docket-vX.Y.Z-android.apk` from the same page and open it. After that, Settings → About → Update downloads new versions and opens Android's installer. Updates install over the old version and keep everything.
 
 ## Sync between the PC and the phone
 

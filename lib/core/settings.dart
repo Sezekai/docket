@@ -49,6 +49,9 @@ class Settings extends ChangeNotifier {
   /// A reminder for every task with a time: minutes before (-1 = none).
   int autoReminder = 0;
   bool closeToTray = true;
+
+  /// The version that ran last, to say "Updated to …" after an update.
+  String lastVersion = '';
   bool startWithWindows = false;
   bool notifications = true;
 
@@ -97,6 +100,7 @@ class Settings extends ChangeNotifier {
       home = m['home'] as String? ?? home;
       autoReminder = (m['autoReminder'] as num?)?.toInt() ?? autoReminder;
       closeToTray = m['closeToTray'] as bool? ?? closeToTray;
+      lastVersion = m['lastVersion'] as String? ?? lastVersion;
       startWithWindows = m['startWithWindows'] as bool? ?? startWithWindows;
       notifications = m['notifications'] as bool? ?? notifications;
       dailyGoal = (m['dailyGoal'] as num?)?.toInt() ?? dailyGoal;
@@ -138,6 +142,7 @@ class Settings extends ChangeNotifier {
           'home': home,
           'autoReminder': autoReminder,
           'closeToTray': closeToTray,
+          'lastVersion': lastVersion,
           'startWithWindows': startWithWindows,
           'notifications': notifications,
           'dailyGoal': dailyGoal,
