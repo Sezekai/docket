@@ -16,8 +16,12 @@ import '../core/todoist.dart';
 import 'app.dart';
 import 'common.dart' hide FormRow;
 import 'update_ui.dart' show UpdateBox;
+import '../core/app_updater.dart';
 import 'common.dart' as c show FormRow;
 import 'widgets.dart';
+
+/// Which Settings section is showing (Sync opens straight to 'sync').
+final settingsSection = ValueNotifier<String>('general');
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -74,27 +78,66 @@ class _SettingsPageState extends State<SettingsPage> {
     st.weekStart = cfg.weekStart;
   }
 
+  /// The sections down the left; one shows at a time.
+  List<(String, String, IconData, Widget Function())> get _sections => [
+        ('general', 'General', Icons.tune, _general),
+        ('sync', 'Sync', Icons.cloud_outlined, _sync),
+        ('reminders', 'Reminders and running', Icons.notifications_outlined, _reminders),
+        ('import', 'Import and export', Icons.import_export, _importExport),
+        ('storage', 'Storage', Icons.folder_outlined, _storage),
+        ('about', 'About and updates', Icons.info_outline, _about),
+        ('reset', 'Reset', Icons.restart_alt, _reset),
+      ];
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([cfg, st, Jobs.I, SyncService.I]),
-      builder: (context, _) => Container(
-        color: tk.ground,
-        child: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 40), children: [
-          PageHeader('Settings', 'Changes apply straight away'),
-          LayoutBuilder(builder: (context, box) {
-            final two = box.maxWidth > 1100;
-            final left = [_sync(), _general(), _reminders(), _importExport()];
-            final right = [_about(), _storage(), _reset()];
-            if (!two) return Column(children: [...left, ...right]);
-            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: Column(children: left)),
-              const SizedBox(width: 12),
-              Expanded(child: Column(children: right)),
-            ]);
-          }),
-        ]),
-      ),
+      listenable: Listenable.merge([cfg, st, Jobs.I, SyncService.I, AppUpdater.I, settingsSection]),
+      builder: (context, _) {
+        final secs = _sections;
+        final cur = secs.firstWhere((x) => x.$1 == settingsSection.value, orElse: () => secs.first);
+        final update = AppUpdater.I.available;
+        return Container(
+          color: tk.ground,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: PageHeader('Settings', 'Changes apply straight away')),
+            Expanded(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(
+                  width: 230,
+                  child: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 6, 20), children: [
+                    for (final x in secs)
+                      Hoverable(
+                        builder: (h) => GestureDetector(
+                          onTap: () => settingsSection.value = x.$1,
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 2),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: x.$1 == cur.$1 ? lk.tint(tk.panel, 0.12) : (h ? tk.raised : null),
+                              borderRadius: BorderRadius.circular(lk.rControl),
+                            ),
+                            child: Row(children: [
+                              Icon(x.$3, size: 17 * sc, color: x.$1 == cur.$1 ? lk.acc : tk.sec),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text(x.$2, style: ts(w: x.$1 == cur.$1 ? FontWeight.w600 : FontWeight.w400), overflow: TextOverflow.ellipsis)),
+                              if (x.$1 == 'about' && update) Container(width: 8, height: 8, decoration: BoxDecoration(color: lk.acc, shape: BoxShape.circle)),
+                            ]),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+                Expanded(
+                  child: ListView(padding: const EdgeInsets.fromLTRB(6, 0, 12, 40), children: [
+                    ConstrainedBox(constraints: const BoxConstraints(maxWidth: 900), child: cur.$4()),
+                  ]),
+                ),
+              ]),
+            ),
+          ]),
+        );
+      },
     );
   }
 

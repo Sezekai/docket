@@ -1,3 +1,16 @@
+# 1.4.9
+
+- **Phone app icon, properly this time:** it's now an Android adaptive icon. Your phone shows the whole page inside its rounded corners instead of enlarging it and cutting the edges off. There's still no square behind it.
+- **Settings in sections.**
+  - **Phone:** Settings is a short list (Sync with your PC, Reminders, Appearance, About and updates), and each opens its own page. Appearance is split into Themes, Colours, Font, and Shape.
+  - **PC:** the sections are listed down the left, and one shows at a time.
+- **Everything fits a phone with large text.**
+  - Sliders take the whole width.
+  - The font size buttons move under "Add font".
+  - Background colours are two to a row, so their names fit.
+  - Dialog buttons wrap onto a second line instead of running off the side.
+- **What's new** in the update dialog is plain text, and shows only the versions newer than yours.
+
 # 1.4.8
 
 - **Phone app icon:** the whole page now fits inside the rounded corners your phone gives app icons, instead of having its corners and edges cut off.

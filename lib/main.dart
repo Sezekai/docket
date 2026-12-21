@@ -30,7 +30,8 @@ import 'ui/app.dart';
 import 'ui/app_icon.dart';
 import 'ui/common.dart' show toggleDone, openSyncSettings;
 import 'ui/update_ui.dart';
-import 'ui/widgets.dart' show logoColours;
+import 'ui/settings_page.dart' show settingsSection;
+import 'ui/widgets.dart' show logoColours, AppDialog, Btn, ts;
 import 'ui/look.dart';
 import 'ui/pickers.dart' show pickDue, pickLabels, pickDay;
 import 'ui/task_detail.dart' show showTaskPopup;
@@ -170,7 +171,7 @@ Future<void> main(List<String> args) async {
     // The phone app on a computer (for tests): a phone-shaped window.
     await windowManager.ensureInitialized();
     await windowManager.waitUntilReadyToShow(
-        WindowOptions(size: Size(412, double.tryParse(Platform.environment['DOCKET_PHONE_H'] ?? '') ?? 892), title: 'Docket (phone)', backgroundColor: Look.I.t.ground), () async {
+        WindowOptions(size: Size(double.tryParse(Platform.environment['DOCKET_PHONE_W'] ?? '') ?? 412, double.tryParse(Platform.environment['DOCKET_PHONE_H'] ?? '') ?? 892), title: 'Docket (phone)', backgroundColor: Look.I.t.ground), () async {
       await windowManager.show();
     });
   }
@@ -238,7 +239,10 @@ Future<void> main(List<String> args) async {
       await _startPhone();
       return;
     }
-    openSyncSettings = () => Nav.I.go(PageId.settings);
+    openSyncSettings = () {
+      settingsSection.value = 'sync';
+      Nav.I.go(PageId.settings);
+    };
     if (!safeMode) unawaited(Reminders.I.start());
     AppIcon.I.start();
     Timer.periodic(const Duration(minutes: 30), (_) => Store.I.dailyBackup(AppPaths.I.backups));
@@ -493,12 +497,16 @@ Future<void> _runSelftest() async {
     }
     nav.go(PageId.settings);
     await _screenshot('settings');
+    settingsSection.value = 'sync';
+    await _screenshot('settings-sync');
+    settingsSection.value = 'about';
     // The update box part-way through a download.
     // ignore: invalid_use_of_visible_for_testing_member
     AppUpdater.I.showForScreenshot(Release(version: '9.9.9', page: '', notes: '', asset: 'Docket-v9.9.9-windows.zip', size: 23 * 1048576), done: 9 * 1048576);
     await _screenshot('settings-update');
     // ignore: invalid_use_of_visible_for_testing_member
     AppUpdater.I.resetForScreenshot();
+    settingsSection.value = 'general';
     nav.go(PageId.look);
     await _screenshot('look');
     nav.go(PageId.tasks);
@@ -654,11 +662,32 @@ Future<void> _runPhoneSelftest() async {
     }
     PhoneHomeState.live!.go(4);
     await _screenshot('phone-settings');
+    // Each Settings page, and each part of Appearance.
+    openPhoneSyncSettings(navKey.currentContext!);
+    await _screenshot('phone-settings-sync');
+    navKey.currentState!.pop();
+    for (final (id, title) in [('themes', 'Themes'), ('colours', 'Colours'), ('font', 'Font'), ('shape', 'Shape')]) {
+      openSettingsPage(navKey.currentContext!, title, (_) => [LookPage(embedded: true, part: id)]);
+      await _screenshot('phone-look-$id');
+      navKey.currentState!.pop();
+    }
+    // A dialog with long buttons at a large text size: they wrap instead of running off.
+    unawaited(showDialog<void>(
+        context: navKey.currentContext!,
+        builder: (c) => AppDialog(
+              title: 'Update to Docket 9.9.9?',
+              body: Text('It downloads from GitHub (22.9 MB), then Android\'s installer opens: press Install.', style: ts(c: Look.I.t.sec)),
+              actions: [Btn('Cancel', onTap: () {}), Btn.primary('Download 22.9 MB', icon: Icons.download, onTap: () {})],
+            )));
+    await _screenshot('phone-dialog');
+    navKey.currentState!.pop();
+    openSettingsPage(navKey.currentContext!, 'About', (_) => [const SettingsCard([UpdateBox()])]);
     // ignore: invalid_use_of_visible_for_testing_member
     AppUpdater.I.showForScreenshot(Release(version: '9.9.9', page: '', notes: '', asset: 'Docket-v9.9.9-android.apk', size: 24 * 1048576), done: 15 * 1048576);
     await _screenshot('phone-settings-update');
     // ignore: invalid_use_of_visible_for_testing_member
     AppUpdater.I.resetForScreenshot();
+    navKey.currentState!.pop();
     PhoneHomeState.live!.go(0);
     for (final (name, page) in [('history', const HistoryPage()), ('payments', const ContractsPage()), ('look', const LookPage())]) {
       navKey.currentState!.push(MaterialPageRoute<void>(builder: (_) => Scaffold(backgroundColor: Look.I.t.ground, body: SafeArea(child: page))));

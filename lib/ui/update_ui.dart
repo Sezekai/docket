@@ -34,6 +34,27 @@ void checkForUpdateSoon() {
 
 String _mb(int b) => '${(b / 1048576).toStringAsFixed(1)} MB';
 
+/// The release notes as plain lines (heading?, text), for the versions newer
+/// than [current] only: "# 1.4.8" headings become bold lines, "- " becomes
+/// "• ", and **, ` and --- are dropped.
+List<(bool, String)> releaseNotes(String raw, String current) {
+  final out = <(bool, String)>[];
+  for (final l in raw.split('\n')) {
+    final line = l.trimRight();
+    if (line.trim().isEmpty || line.trim() == '---') continue;
+    final h = RegExp(r'^#+\s*(.*)$').firstMatch(line.trim());
+    final clean = (h?.group(1) ?? line).replaceAll('**', '').replaceAll('`', '');
+    if (h != null) {
+      final v = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(clean)?.group(1);
+      if (v != null && current != 'dev' && !AppUpdater.newer(v, current)) break; // what this copy already has
+      out.add((true, clean));
+      continue;
+    }
+    out.add((false, clean.replaceFirstMapped(RegExp(r'^(\s*)[-*] '), (m) => '${m[1]}• ')));
+  }
+  return out;
+}
+
 /// The Update button: asks, downloads with progress, then installs.
 Future<void> startUpdate() async {
   final ctx = navKey.currentContext;
@@ -46,7 +67,7 @@ Future<void> startUpdate() async {
     if (await confirm(ctx, 'Update Docket by hand', why, confirmLabel: 'Open the download page')) openReleasePage();
     return;
   }
-  final notes = r.notes.split('\n').where((l) => l.trim().isNotEmpty).take(10).join('\n');
+  final notes = releaseNotes(r.notes, _u.cfg.current);
   final ok = await showDialog<bool>(
     context: ctx,
     barrierColor: Colors.black54,
@@ -71,7 +92,13 @@ Future<void> startUpdate() async {
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 220),
               child: SingleChildScrollView(
-                child: Text(notes, style: ts(size: 12, c: tk.sec)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final (heading, line) in notes)
+                    Padding(
+                      padding: EdgeInsets.only(top: heading ? 6 : 1),
+                      child: Text(line, style: heading ? ts(w: FontWeight.w600) : ts(size: 12, c: tk.sec)),
+                    ),
+                ]),
               ),
             ),
           ],
@@ -191,14 +218,7 @@ class UpdateBox extends StatelessWidget {
                 children: [
                   Expanded(child: Progress(value: u.phase == UpdatePhase.checking ? null : f, height: 8)),
                   const SizedBox(width: 10),
-                  SizedBox(
-                    width: 40,
-                    child: Text(
-                      f == null ? '' : '${(f * 100).floor()}%',
-                      textAlign: TextAlign.right,
-                      style: ts(tab: true, w: FontWeight.w600),
-                    ),
-                  ),
+                  Text(f == null ? '' : '${(f * 100).floor()}%', maxLines: 1, style: ts(tab: true, w: FontWeight.w600)),
                 ],
               ),
               const SizedBox(height: 4),

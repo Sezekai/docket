@@ -989,9 +989,10 @@ class AppDialog extends StatelessWidget {
                   const SizedBox(height: 10),
                   Flexible(child: body),
                   const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [for (final a in actions) Padding(padding: const EdgeInsets.only(left: 8), child: a)],
+                  // Buttons wrap onto a second line when they don't fit (large text on a phone).
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: actions),
                   ),
                 ],
               ),

@@ -59,7 +59,12 @@ if __name__=='__main__':
     for k,v in {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}.items():
         # Phones clip icons to a rounded square, which cut the page's corners: the page is drawn
         # smaller there, so it sits inside the rounded corners.
-        draw_padded(v, 0.84).save(f'android/app/src/main/res/mipmap-{k}/ic_launcher.png')
+        draw_padded(v, 0.84).save(f'android/app/src/main/res/mipmap-{k}/ic_launcher.png')  # Android 7 and older
+    # Android 8+: an adaptive icon. Launchers show only the middle 72 of its 108 dp and cut that to
+    # their own shape (Honor's rounded square, Pixel's circle), so the page goes in the middle 56%,
+    # where nothing is cut even by a circle. The background layer is transparent: no square.
+    for k, v in {'mdpi':108,'hdpi':162,'xhdpi':216,'xxhdpi':324,'xxxhdpi':432}.items():
+        draw_padded(v, 0.56).save(f'android/app/src/main/res/mipmap-{k}/ic_launcher_foreground.png')
     draw(256).save('/tmp/icon_preview.png')
 
 # The phone's notification icon: the same page as a white outline (Android

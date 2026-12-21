@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -38,11 +39,16 @@ class PhoneApp extends StatelessWidget {
               Positioned.fill(child: child ?? const SizedBox()),
               const ToastLayer(),
             ]);
+            // Self-test only: a phone's larger text setting (DOCKET_SHOT_TEXTSCALE=1.3).
+            final scale = double.tryParse(Platform.environment['DOCKET_SHOT_TEXTSCALE'] ?? '');
+            final scaled = scale == null || Platform.isAndroid
+                ? page
+                : MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)), child: page);
             // Self-test only: pretend the keyboard is open.
             return ValueListenableBuilder<double>(
               valueListenable: fakeKeyboard,
               builder: (context, kb, _) =>
-                  kb <= 0 ? page : MediaQuery(data: MediaQuery.of(context).copyWith(viewInsets: EdgeInsets.only(bottom: kb)), child: page),
+                  kb <= 0 ? scaled : MediaQuery(data: MediaQuery.of(context).copyWith(viewInsets: EdgeInsets.only(bottom: kb)), child: scaled),
             );
           },
           home: const PhoneHome(),
@@ -84,8 +90,10 @@ class PhoneHomeState extends State<PhoneHome> with WidgetsBindingObserver {
       }
     };
     openSyncSettings = () {
-      Navigator.of(navKey.currentContext ?? context).popUntil((r) => r.isFirst);
+      final nav = navKey.currentContext ?? context;
+      Navigator.of(nav).popUntil((r) => r.isFirst);
       go(4);
+      openPhoneSyncSettings(navKey.currentContext ?? nav);
     };
   }
 
@@ -578,99 +586,49 @@ class _PhoneSearchState extends State<PhoneSearch> {
 }
 
 /// Phone settings: sync, the look, and where things are.
-class PhoneSettings extends StatefulWidget {
+class PhoneSettings extends StatelessWidget {
   const PhoneSettings({super.key});
-  @override
-  State<PhoneSettings> createState() => _PhoneSettingsState();
-}
-
-class _PhoneSettingsState extends State<PhoneSettings> {
-  bool connecting = false;
-  final gid = TextEditingController(text: SyncService.I.prefs.clientId);
-  final gsecret = TextEditingController(text: SyncService.I.prefs.clientSecret);
-
-  Widget _card(String title, List<Widget> children) => Container(
-        margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: tk.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: tk.line)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(title, style: ts(size: 16, w: FontWeight.w700)),
-          const SizedBox(height: 10),
-          ...children,
-        ]),
-      );
 
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: tk.ground,
         body: SafeArea(
           child: ListenableBuilder(
-            listenable: Listenable.merge([SyncService.I, Settings.I, Look.I]),
+            listenable: Listenable.merge([SyncService.I, Settings.I, Look.I, AppUpdater.I]),
             builder: (context, _) {
               final sv = SyncService.I;
-              final pr = sv.prefs;
+              final u = AppUpdater.I;
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const PhoneTitle('Settings'),
                 Expanded(
-                  child: ListView(children: [
-                    _card('Sync with your PC', [
-                      Text('Docket keeps this phone and your PC the same through your Google Drive. Only Docket\'s own hidden folder is used.', style: ts(c: tk.sec)),
-                      const SizedBox(height: 12),
-                      Row(children: [
-                        Icon(sv.connected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined, color: sv.connected ? lk.acc : tk.faint),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text(sv.connected ? '${pr.account ?? 'Connected'}\n${sv.status()}' : 'Not connected', style: ts(w: FontWeight.w600))),
-                      ]),
-                      if (sv.running) ...[const SizedBox(height: 10), const SyncProgress()],
-                      if (pr.lastError != null) ...[const SizedBox(height: 8), Text(pr.lastError!, style: ts(c: tk.danger))],
-                      if (!GoogleClient.builtIn && !sv.connected) ...[
-                        const SizedBox(height: 10),
-                        Field(controller: gid, hint: 'Google client ID', mono: true),
-                        const SizedBox(height: 6),
-                        Field(controller: gsecret, hint: 'Client secret', mono: true),
-                      ],
-                      const SizedBox(height: 12),
-                      if (sv.connected)
-                        Row(children: [
-                          Expanded(child: Btn.primary('Sync now', icon: Icons.sync, onTap: sv.running ? null : () => sv.syncNow(manual: true))),
-                          const SizedBox(width: 8),
-                          Btn('Disconnect', onTap: sv.disconnect),
-                        ])
-                      else
-                        Btn.primary(connecting ? 'Finish signing in in the browser…' : 'Connect Google Drive', icon: Icons.cloud_outlined, onTap: connecting ? null : () async {
-                          if (!GoogleClient.builtIn) {
-                            pr.clientId = gid.text.trim();
-                            pr.clientSecret = gsecret.text.trim();
-                            sv.save();
-                          }
-                          setState(() => connecting = true);
-                          try {
-                            await sv.connect();
-                            toast('Connected. Getting your tasks…');
-                          } catch (e) {
-                            toast('$e', ToastKind.error);
-                          } finally {
-                            if (mounted) setState(() => connecting = false);
-                          }
-                        }),
+                  child: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 24), children: [
+                    SettingsGroup([
+                      SettingsRow(
+                        icon: sv.connected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+                        title: 'Sync with your PC',
+                        sub: sv.connected ? (sv.prefs.account ?? 'Connected') : 'Not connected',
+                        onTap: () => openPhoneSyncSettings(context),
+                      ),
+                      SettingsRow(
+                        icon: Icons.notifications_outlined,
+                        title: 'Reminders',
+                        sub: Settings.I.notifications ? 'Notifications on' : 'Notifications off',
+                        onTap: () => _openReminders(context),
+                      ),
+                      SettingsRow(
+                        icon: Icons.palette_outlined,
+                        title: 'Appearance',
+                        sub: '${Look.I.cur.name} · ${Look.I.cur.font} ${Look.I.cur.fontSize.round()}',
+                        onTap: () => _openAppearance(context),
+                      ),
+                      SettingsRow(
+                        icon: Icons.info_outline,
+                        title: 'About and updates',
+                        sub: u.available ? 'Docket ${u.latest!.version} is out' : 'Docket ${u.cfg.current}',
+                        badge: u.available,
+                        onTap: () => openSettingsPage(context, 'About', (_) => [const SettingsCard([UpdateBox()])]),
+                      ),
                     ]),
-                    _card('Reminders', [
-                      Row(children: [
-                        Expanded(child: Text('Notifications on this phone', style: ts())),
-                        Switch(value: Settings.I.notifications, onChanged: (v) {
-                          Settings.I.notifications = v;
-                          Settings.I.save();
-                          phoneRemindersChanged();
-                        }),
-                      ]),
-                      Text('Reminders and payment alerts show even when Docket is closed.', style: ts(size: 12, c: tk.faint)),
-                    ]),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                      child: Text('Appearance', style: ts(size: 18, w: FontWeight.w700)),
-                    ),
-                    const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: LookPage(embedded: true)),
-                    _card('About', [const UpdateBox()]),
                   ]),
                 ),
               ]);
@@ -678,6 +636,174 @@ class _PhoneSettingsState extends State<PhoneSettings> {
           ),
         ),
       );
+
+  void _openReminders(BuildContext context) => openSettingsPage(context, 'Reminders', (_) => [
+        SettingsCard([
+          Row(children: [
+            Expanded(child: Text('Notifications on this phone', style: ts())),
+            Switch(value: Settings.I.notifications, onChanged: (v) {
+              Settings.I.notifications = v;
+              Settings.I.save();
+              phoneRemindersChanged();
+            }),
+          ]),
+          Text('Reminders and payment alerts show even when Docket is closed.', style: ts(size: 12, c: tk.faint)),
+        ]),
+      ]);
+
+  void _openAppearance(BuildContext context) => openSettingsPage(context, 'Appearance', (ctx) {
+        final cur = Look.I.cur;
+        void part(String title, String id) => openSettingsPage(ctx, title, (_) => [LookPage(embedded: true, part: id)]);
+        return [
+          SettingsGroup([
+            SettingsRow(icon: Icons.style_outlined, title: 'Themes', sub: cur.name, onTap: () => part('Themes', 'themes')),
+            SettingsRow(icon: Icons.format_color_fill_outlined, title: 'Colours', sub: 'Background, accent, outline', onTap: () => part('Colours', 'colours')),
+            SettingsRow(icon: Icons.text_fields, title: 'Font and text size', sub: '${cur.font} · ${cur.fontSize.round()}', onTap: () => part('Font', 'font')),
+            SettingsRow(icon: Icons.rounded_corner, title: 'Shape and spacing', sub: 'Corners, heights, buttons', onTap: () => part('Shape', 'shape')),
+          ]),
+        ];
+      });
+}
+
+/// Opens Settings › Sync with your PC.
+void openPhoneSyncSettings(BuildContext context) => openSettingsPage(context, 'Sync', (_) => const [_PhoneSync()]);
+
+/// One Settings page on the phone, rebuilt whenever what it shows changes.
+void openSettingsPage(BuildContext context, String title, List<Widget> Function(BuildContext) children) {
+  Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (ctx) => Scaffold(
+      backgroundColor: tk.ground,
+      body: SafeArea(
+        child: ListenableBuilder(
+          listenable: Listenable.merge([SyncService.I, Settings.I, Look.I, AppUpdater.I]),
+          builder: (ctx, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            PhoneTitle(title),
+            Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 24), children: children(ctx))),
+          ]),
+        ),
+      ),
+    ),
+  ));
+}
+
+/// Settings rows in one rounded box.
+class SettingsGroup extends StatelessWidget {
+  const SettingsGroup(this.rows, {super.key});
+  final List<Widget> rows;
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(color: tk.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: tk.line)),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) Divider(height: 1, thickness: 1, color: tk.line, indent: 56),
+            rows[i],
+          ],
+        ]),
+      );
+}
+
+class SettingsRow extends StatelessWidget {
+  const SettingsRow({super.key, required this.icon, required this.title, required this.sub, required this.onTap, this.badge = false});
+  final IconData icon;
+  final String title, sub;
+  final VoidCallback onTap;
+  final bool badge;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+          child: Row(children: [
+            Badge(isLabelVisible: badge, smallSize: 9, backgroundColor: lk.acc, child: Icon(icon, size: 24, color: tk.sec)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: ts(size: 16, w: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(sub, style: ts(c: badge ? lk.acc : tk.faint), maxLines: 2, overflow: TextOverflow.ellipsis),
+              ]),
+            ),
+            Icon(Icons.chevron_right, color: tk.faint),
+          ]),
+        ),
+      );
+}
+
+/// A box of settings on a Settings page.
+class SettingsCard extends StatelessWidget {
+  const SettingsCard(this.children, {super.key, this.title});
+  final String? title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: tk.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: tk.line)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (title != null) ...[Text(title!, style: ts(size: 16, w: FontWeight.w700)), const SizedBox(height: 10)],
+          ...children,
+        ]),
+      );
+}
+
+class _PhoneSync extends StatefulWidget {
+  const _PhoneSync();
+  @override
+  State<_PhoneSync> createState() => _PhoneSyncState();
+}
+
+class _PhoneSyncState extends State<_PhoneSync> {
+  bool connecting = false;
+  final gid = TextEditingController(text: SyncService.I.prefs.clientId);
+  final gsecret = TextEditingController(text: SyncService.I.prefs.clientSecret);
+
+  @override
+  Widget build(BuildContext context) {
+    final sv = SyncService.I;
+    final pr = sv.prefs;
+    return SettingsCard([
+      Text('Docket keeps this phone and your PC the same through your Google Drive. Only Docket\'s own hidden folder is used.', style: ts(c: tk.sec)),
+      const SizedBox(height: 12),
+      Row(children: [
+        Icon(sv.connected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined, color: sv.connected ? lk.acc : tk.faint),
+        const SizedBox(width: 10),
+        Expanded(child: Text(sv.connected ? '${pr.account ?? 'Connected'}\n${sv.status()}' : 'Not connected', style: ts(w: FontWeight.w600))),
+      ]),
+      if (sv.running) ...[const SizedBox(height: 10), const SyncProgress()],
+      if (pr.lastError != null) ...[const SizedBox(height: 8), Text(pr.lastError!, style: ts(c: tk.danger))],
+      if (!GoogleClient.builtIn && !sv.connected) ...[
+        const SizedBox(height: 10),
+        Field(controller: gid, hint: 'Google client ID', mono: true),
+        const SizedBox(height: 6),
+        Field(controller: gsecret, hint: 'Client secret', mono: true),
+      ],
+      const SizedBox(height: 12),
+      if (sv.connected)
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          Btn.primary('Sync now', icon: Icons.sync, onTap: sv.running ? null : () => sv.syncNow(manual: true)),
+          Btn('Disconnect', onTap: sv.disconnect),
+        ])
+      else
+        Btn.primary(connecting ? 'Finish signing in in the browser…' : 'Connect Google Drive', icon: Icons.cloud_outlined, onTap: connecting ? null : () async {
+          if (!GoogleClient.builtIn) {
+            pr.clientId = gid.text.trim();
+            pr.clientSecret = gsecret.text.trim();
+            sv.save();
+          }
+          setState(() => connecting = true);
+          try {
+            await sv.connect();
+            toast('Connected. Getting your tasks…');
+          } catch (e) {
+            toast('$e', ToastKind.error);
+          } finally {
+            if (mounted) setState(() => connecting = false);
+          }
+        }),
+    ]);
+  }
 }
 
 /// Set by main.dart: the version, and what to do when reminders change.

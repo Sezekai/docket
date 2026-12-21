@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:docket/core/app_updater.dart';
+import 'package:docket/ui/update_ui.dart' show releaseNotes;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -117,5 +118,12 @@ void main() {
     expect(await u.download(), isFalse);
     expect(u.error, contains('1.4.9'));
     await s.close(force: true);
+  });
+
+  test('release notes: plain text, only what is newer', () {
+    const raw = '# 1.4.9\n\n- **Bold** thing with `code`\n  - nested\n\n---\n\n# 1.4.8\n\n- icon\n\n# 1.4.7\n\n- old';
+    final n = releaseNotes(raw, '1.4.7');
+    expect(n.map((e) => e.$2).toList(), ['1.4.9', '• Bold thing with code', '  • nested', '1.4.8', '• icon']);
+    expect(n.first.$1, isTrue);
   });
 }
