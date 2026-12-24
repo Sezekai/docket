@@ -111,11 +111,12 @@ final Map<String, Tokens> backgrounds = {
   'Indigo': _dark('#0e0f17', '#0a0b12', '#161826', '#1d2032', '#252942', '#0b0c13', '#2b3050', '#3a4170', '#e8eaf6', '#8d93b5', '#7c82a8', '#07080d', '#5be38a', '#ffbf5a', '#ff5f73'),
   'Daylight': _dark('#f4f5f7', '#e9ebef', '#ffffff', '#f0f1f4', '#e4e6eb', '#ffffff', '#dcdfe5', '#c8ccd4', '#15171c', '#4a4f5a', '#5f6470', '#e2e4e8', '#13865a', '#9a6200', '#c42b3a'),
   'Navy': _dark('#0a1121', '#070d1a', '#0d1628', '#121e36', '#182844', '#0e182c', '#1c2c4c', '#2a3f66', '#e6eefc', '#a9b9d2', '#6f80a0', '#060b16', '#7dd3a8', '#f0c46c', '#f08484'),
+  'Plum rose': _dark('#150c14', '#0f080e', '#1a1019', '#251724', '#301e2e', '#1d121c', '#3a2437', '#50334b', '#f3e6e4', '#c6adb3', '#957d88', '#0c060b', '#8ccba0', '#ecc06e', '#f07f86'),
   'Pine': _dark('#0b1310', '#08100c', '#0e1813', '#13211a', '#192b22', '#0f1a15', '#1d3328', '#2a4738', '#ece6d6', '#b8b29f', '#7f8b81', '#070c0a', '#86c796', '#e2b75c', '#e27b6c'),
   'Linen': _dark('#f5f1ea', '#ebe5da', '#fbf8f3', '#f1ece3', '#e6dfd2', '#fffdf9', '#ddd5c6', '#c9bfad', '#1d1a15', '#4f4a40', '#655e52', '#e6e0d5', '#1f7d55', '#8f5c00', '#b8323e'),
 };
 
-/// Accent presets: 15 gradients and 7 solids.
+/// Accent presets: 16 gradients and 7 solids.
 final Map<String, List<Color>> accentPresets = {
   'Lime → Teal': [hexColor('#b6f05a'), hexColor('#2fd6b4')],
   'Violet → Blue': [hexColor('#9b6bff'), hexColor('#4f8dff')],
@@ -130,6 +131,7 @@ final Map<String, List<Color>> accentPresets = {
   'Rose → Peach': [hexColor('#ff7eb3'), hexColor('#ffb38a')],
   'Gold → Lime': [hexColor('#ffd24a'), hexColor('#b6f05a')],
   'Ice': [hexColor('#c4daf2'), hexColor('#6f95c6')],
+  'Rose gold': [hexColor('#f0c0b0'), hexColor('#c98577')],
   'Gold': [hexColor('#e6c785'), hexColor('#b88f45')],
   'Aurora': [hexColor('#3ee0b0'), hexColor('#4fa8ff'), hexColor('#b07bff')],
   'Lime': [hexColor('#b6f05a')],
@@ -178,8 +180,9 @@ class ThemeSpec {
   double outlineWidth;
   String highlightColour;
 
-  /// Ready-made themes that come with Docket, matching the logo's colours.
+  /// Ready-made themes that come with Docket (Plum Rose matches the logo).
   static List<ThemeSpec> builtIns() => [
+        ThemeSpec(name: 'Plum Rose', t: backgrounds['Plum rose']!, accent: accentPresets['Rose gold']!, angle: 135, onAccent: 'dark', fontSize: isPhone ? 15 : 13),
         ThemeSpec(name: 'Midnight Ice', t: backgrounds['Navy']!, accent: accentPresets['Ice']!, angle: 135, onAccent: 'dark', fontSize: isPhone ? 15 : 13),
         ThemeSpec(name: 'Forest Gold', t: backgrounds['Pine']!, accent: accentPresets['Gold']!, angle: 135, onAccent: 'dark', fontSize: isPhone ? 15 : 13),
       ];

@@ -12,7 +12,7 @@ import '../core/paths.dart';
 import 'look.dart';
 import 'widgets.dart';
 
-/// Sets the window's taskbar icon and the tray icon (the logo in Docket's own violet-to-blue).
+/// Sets the window's taskbar icon and the tray icon (Docket's logo).
 /// (The icon of Docket.exe in File Explorer is fixed when it's built.)
 class AppIcon {
   AppIcon._();
@@ -67,14 +67,15 @@ class AppIcon {
 
   Future<void> _apply() async {
     if (!Platform.isWindows) return;
-    final key = Look.I.accent.map(colorHex).join();
+    // The drawing's number is part of the name: a new logo must not reuse the old file.
+    final key = '${LogoPainter.design}-${logoColours.map(colorHex).join()}';
     if (key == _last) return;
     _last = key;
     try {
       final pngs = [for (final s in [16, 24, 32, 48, 256]) (s, await _png(s))];
       final path = p.join(AppPaths.I.data, 'icon-${key.replaceAll('#', '')}.ico');
       if (!File(path).existsSync()) {
-        // Old accent icons go; only the current one is kept.
+        // Older icons go; only the current one is kept.
         for (final f in Directory(AppPaths.I.data).listSync().whereType<File>()) {
           if (p.basename(f.path).startsWith('icon-') && f.path.endsWith('.ico')) {
             try {
@@ -87,7 +88,7 @@ class AppIcon {
       await windowManager.setIcon(path);
       if (trayReady) await tray.trayManager.setIcon(path);
     } catch (e) {
-      AppLog.I.warn('The window icon couldn\'t be changed to the accent: $e');
+      AppLog.I.warn('The window icon couldn\'t be set: $e');
     }
   }
 }

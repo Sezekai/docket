@@ -1,3 +1,10 @@
+# 1.4.11
+
+- **New logo:** a stack of paper seen from above with the top sheet ticked, in rose gold on plum. It's everywhere: in the app, the Windows icon, the taskbar and tray, the phone's app icon and its notifications.
+- **New theme, Plum Rose** (Look → Themes), matching the logo. Its background (Plum rose) and accent (Rose gold) can also be picked on their own.
+- **Fixed:** the taskbar and tray could keep showing an old logo after an update.
+- **Fixed:** the phone's notifications were still using an older logo.
+
 # 1.4.10
 
 - **Phone app icon:** the page is bigger, about as tall as your other app icons. Its border and lines are thicker, so it no longer looks cut off on the left when it's shown small (in a folder's preview).

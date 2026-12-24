@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- The app icon has no square behind the page. -->
-    <color name="ic_launcher_background">#00000000</color>
-</resources>

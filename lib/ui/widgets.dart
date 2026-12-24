@@ -605,10 +605,10 @@ class _PercentFieldState extends State<PercentField> {
   }
 }
 
-/// Docket's logo colours (the same as the app's icon): a navy page with ice
-/// blue marks. (Self-test screenshots can try others with
+/// Docket's logo colours (the same as the app's icon): a plum square with a
+/// rose gold stack of paper. (Self-test screenshots can try others with
 /// DOCKET_SHOT_LOGO="#bg,#marks".)
-List<Color> logoColours = [const Color(0xFF132E5E), const Color(0xFFA9C7E8)];
+List<Color> logoColours = [const Color(0xFF371633), const Color(0xFFE3AB9C)];
 
 class DocketLogo extends StatelessWidget {
   const DocketLogo({super.key, this.size = 20});
@@ -617,97 +617,62 @@ class DocketLogo extends StatelessWidget {
   Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: LogoPainter(logoColours));
 }
 
-/// The logo: a page with a folded corner and a short checklist, filling its
-/// square top to bottom. The same everywhere (tools/icon.py draws the icons).
+/// The logo: a stack of three sheets seen from above, the top one ticked, on a
+/// rounded square. The same everywhere (tools/icon.py draws the icon files).
 class LogoPainter extends CustomPainter {
   LogoPainter(this.accent);
   final List<Color> accent;
 
-  /// The logo: a page with a folded corner and a short checklist (one row
-  /// ticked). [cols] is the page colour then the colour of the marks; both
-  /// run as gradients from the top-left to the bottom-right.
-  static void paintLogo(Canvas c, double s, List<Color> cols) {
-    final bg = cols.first, mk = cols.length > 1 ? cols[1] : cols.first;
-    Color mul(Color x, double k, [double add = 0]) =>
-        Color.fromARGB(255, ((x.r * k + add).clamp(0.0, 1.0) * 255).round(), ((x.g * k + add).clamp(0.0, 1.0) * 255).round(), ((x.b * k + add).clamp(0.0, 1.0) * 255).round());
-    final m = mul(mk, 0.9);
-    final area = Rect.fromLTRB(s * 0.1, s * 0.05, s * 0.9, s * 0.95);
-    Shader grad(List<Color> cs) => LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: cs).createShader(area);
-    final pageFill = Paint()..shader = grad([mul(bg, 0.30), mul(bg, 1.25)]);
-    final ink = grad([mul(m, 1.25, 0.08), mul(m, 0.52)]);
-    const r = 0.012, edge = 0.02, t = 0.75, f = 0.22;
-    const x0 = 0.155, y0 = 0.02, x1 = 0.845, y1 = 0.98;
-    // The page, with its top-right corner folded over.
-    final page = Path()
-      ..moveTo(s * (x0 + r), s * y0)
-      ..lineTo(s * (x1 - f), s * y0)
-      ..lineTo(s * x1, s * (y0 + f))
-      ..lineTo(s * x1, s * (y1 - r))
-      ..arcToPoint(Offset(s * (x1 - r), s * y1), radius: Radius.circular(s * r))
-      ..lineTo(s * (x0 + r), s * y1)
-      ..arcToPoint(Offset(s * x0, s * (y1 - r)), radius: Radius.circular(s * r))
-      ..lineTo(s * x0, s * (y0 + r))
-      ..arcToPoint(Offset(s * (x0 + r), s * y0), radius: Radius.circular(s * r))
-      ..close();
-    c.drawPath(page, pageFill);
-    c.drawPath(
-        page,
+  /// Goes up whenever the drawing changes, so saved icon files are redrawn.
+  static const design = 5;
+
+  /// [cols] is the square's colour, then the paper's. The square runs from
+  /// dark to lighter; the paper is flat, with the lower sheets darker.
+  static void paintLogo(Canvas c, double size, List<Color> cols) {
+    final bg = cols.first, paper = cols.length > 1 ? cols[1] : cols.first;
+    Color mul(double k) => Color.from(alpha: 1, red: (bg.r * k).clamp(0, 1), green: (bg.g * k).clamp(0, 1), blue: (bg.b * k).clamp(0, 1));
+    Color sheet(double k) => Color.lerp(mul(1.1), paper, k)!;
+    c.save();
+    c.scale(size / 100);
+    c.drawRRect(
+        RRect.fromLTRBR(0, 0, 100, 100, const Radius.circular(24)),
         Paint()
-          ..shader = ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = s * edge
-          ..strokeJoin = StrokeJoin.round);
-    final fold = Path()
-      ..moveTo(s * (x1 - f), s * y0)
-      ..lineTo(s * (x1 - f), s * (y0 + f))
-      ..lineTo(s * x1, s * (y0 + f))
-      ..close();
-    c.drawPath(fold, Paint()..color = m.withValues(alpha: 0.35));
-    c.drawPath(
-        fold,
-        Paint()
-          ..shader = ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = s * edge * 0.6
-          ..strokeJoin = StrokeJoin.round);
-    void bar(double xa, double y, double xb, double h, Paint p) {
-      h *= t;
-      c.drawRRect(RRect.fromLTRBR(s * xa, s * (y - h / 2), s * xb, s * (y + h / 2), Radius.circular(s * (h / 2).clamp(0, r * 0.8 + 0.004))), p);
+          ..shader = LinearGradient(begin: const Alignment(-0.8, -1), end: const Alignment(0.8, 1), colors: [mul(0.42), mul(1.25)])
+              .createShader(const Rect.fromLTWH(0, 0, 100, 100)));
+    void diamond(double cy, Color col) {
+      final path = Path()
+        ..moveTo(50, cy - 19)
+        ..lineTo(86, cy)
+        ..lineTo(50, cy + 19)
+        ..lineTo(14, cy)
+        ..close();
+      c.drawPath(path, Paint()..color = col);
+      c.drawPath(
+          path,
+          Paint()
+            ..color = col
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4
+            ..strokeJoin = StrokeJoin.round);
     }
 
-    final inkFill = Paint()..shader = ink;
-    final faint = Paint()..color = m.withValues(alpha: 0.55);
-    // The heading.
-    bar(0.28, 0.18, 0.56, 0.05, inkFill);
-    // Three rows: the first ticked off.
-    const z = 0.95;
-    for (var i = 0; i < 3; i++) {
-      final y = 0.40 + i * 0.20;
-      const x = 0.34;
-      if (i == 0) {
-        final tick = Path()
-          ..moveTo(s * (x - 0.08 * z), s * y)
-          ..lineTo(s * (x - 0.025 * z), s * (y + 0.055 * z))
-          ..lineTo(s * (x + 0.075 * z), s * (y - 0.055 * z));
-        c.drawPath(
-            tick,
-            Paint()
-              ..shader = ink
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = s * 0.055 * z * t
-              ..strokeCap = StrokeCap.round
-              ..strokeJoin = StrokeJoin.round);
-      } else {
-        c.drawCircle(
-            Offset(s * x, s * y),
-            s * 0.05 * z,
-            Paint()
-              ..shader = ink
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = s * 0.028 * z * t);
-      }
-      bar(0.47, y, 0.74, 0.055 * z, i == 0 ? inkFill : faint);
-    }
+    diamond(63, sheet(0.36));
+    diamond(53.5, mul(0.75)); // the gap under each sheet
+    diamond(50, sheet(0.62));
+    diamond(40.5, mul(0.75));
+    diamond(37, paper);
+    c.drawPath(
+        Path()
+          ..moveTo(35, 37)
+          ..lineTo(46, 43)
+          ..lineTo(64, 29),
+        Paint()
+          ..color = mul(0.5)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = size <= 32 ? 9 : 7.5 // a little bolder when tiny
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round);
+    c.restore();
   }
 
   @override
