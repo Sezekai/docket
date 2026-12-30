@@ -334,8 +334,15 @@ class _WindowKeeper with WindowListener {
     } catch (_) {}
     Reminders.I.stop();
     Jobs.I.stop();
-    // "When I quit Docket": put the downloaded update in place now.
-    if (installOnQuit && AppUpdater.I.ready) await AppUpdater.I.install(restart: false);
+    // "When I quit Docket": put the downloaded update in place now. Docket quits
+    // either way; the updater writes a failed install to the log.
+    if (installOnQuit) {
+      if (AppUpdater.I.ready) {
+        await AppUpdater.I.install(restart: false);
+      } else {
+        AppLog.I.warn('The update chosen for "When I quit Docket" wasn\'t installed: it isn\'t ready any more (${AppUpdater.I.error ?? 'a newer version came out'}).');
+      }
+    }
     try {
       Store.I.close();
     } catch (_) {}

@@ -1,3 +1,9 @@
+# 1.4.12
+
+- **If an update can't be installed, Docket says why and stays open.** You can try again without downloading it a second time. On the phone, this also covers Android's installer not opening.
+- An update is only offered once its file for this device is there.
+- An update you start in Docket's first minute no longer loses its download.
+
 # 1.4.11
 
 - **New logo:** a stack of paper seen from above with the top sheet ticked, in rose gold on plum. It's everywhere: in the app, the Windows icon, the taskbar and tray, the phone's app icon and its notifications.

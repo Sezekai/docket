@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/app_updater.dart';
@@ -147,13 +150,44 @@ String _detail() {
   return '${_mb(_u.received)} of ${_u.total > 0 ? _mb(_u.total) : '?'}${s > 0 ? ' · ${(s / 1048576).toStringAsFixed(1)} MB/s' : ''}';
 }
 
+/// Starts the install (PC) or opens Android's installer. When that fails, says
+/// why and offers to try again; Docket and its jobs carry on meanwhile.
+/// True once the install has started.
+Future<bool> _installOrExplain() async {
+  while (true) {
+    if (await _u.install()) return true;
+    await _keepReady();
+    final why = _u.error ?? 'The downloaded update isn\'t there any more, so download it again.';
+    final ctx = navKey.currentContext;
+    if (ctx == null || !ctx.mounted) return false;
+    if (!_u.ready) {
+      await confirm(ctx, 'The update wasn\'t installed', why);
+      return false;
+    }
+    final again = await confirm(ctx, 'The update wasn\'t installed', '$why\n\nIt\'s still downloaded, so you can try again now or later.', confirmLabel: isPhone ? 'Install' : 'Try again');
+    if (!again) return false;
+  }
+}
+
+/// The kit marks a failed install as a failed download. If the download is
+/// still there, it's ready to try again without downloading it a second time.
+Future<void> _keepReady() async {
+  if (_u.phase != UpdatePhase.failed) return;
+  final asset = _u.latest?.asset;
+  if (asset == null) return;
+  final there = isPhone
+      ? File(p.join((await getTemporaryDirectory()).path, 'update', asset)).existsSync()
+      : File(p.join(_u.workFolder, 'App', 'apply-update.ps1')).existsSync() && File(p.join(_u.workFolder, 'App', _u.exeName)).existsSync();
+  if (there) _u.phase = UpdatePhase.ready;
+}
+
 /// Downloaded: restart now (PC) or open the installer (phone).
 Future<void> finishUpdate() async {
   final ctx = navKey.currentContext;
   if (ctx == null || !_u.ready) return;
   final v = _u.latest!.version;
   if (isPhone) {
-    await _u.install();
+    await _installOrExplain();
     return;
   }
   final now = await showDialog<bool>(
@@ -170,7 +204,8 @@ Future<void> finishUpdate() async {
     ),
   );
   if (now == true) {
-    if (await _u.install(restart: true)) quitDocket?.call();
+    // Quit (which stops running jobs) only once the install has started.
+    if (await _installOrExplain()) quitDocket?.call();
   } else if (now == false) {
     installOnQuit = true;
     toast('Docket $v goes in when you quit Docket (tray › Quit Docket).');
